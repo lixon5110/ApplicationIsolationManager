@@ -22,7 +22,11 @@ final class RenderingTests: XCTestCase {
     func testPanelAndManagerLayout() async throws {
         try XCTSkipUnless(ProcessInfo.processInfo.environment["AIM_LIVE_TESTS"] == "1",
                           "Opt in to the graphical check with AIM_LIVE_TESTS=1")
-        _ = NSApplication.shared
+        let app = NSApplication.shared
+        let policy = app.activationPolicy()
+        defer { if policy != app.activationPolicy() { app.setActivationPolicy(policy) } }
+        AppDelegate.useAccessoryPolicy()
+        app.activate()
         let workspace = NSWorkspace.shared
         print("Runner display preferences: reduce transparency \(workspace.accessibilityDisplayShouldReduceTransparency), increased contrast \(workspace.accessibilityDisplayShouldIncreaseContrast), reduce motion \(workspace.accessibilityDisplayShouldReduceMotion)")
         let suite = "local.aim.RenderTests." + UUID().uuidString
@@ -59,24 +63,25 @@ final class RenderingTests: XCTestCase {
         model.setGlass(true)
         XCTAssertTrue(model.addRule("local.aim.Control", role: .allow))
         XCTAssertTrue(model.addRule("local.example.Control", role: .observer))
+        model.select(Policy.exampleID)
         model.notice = nil
 
         for page in ManagerPage.allCases {
             model.page = page
             for dark in [false, true] {
                 try await render(ManagerView(model: model, version: version), size: ManagerView.initialSize,
-                                 name: page.rawValue + (dark ? "-dark" : ""), dark: dark)
+                                 name: page.rawValue + (dark ? "-dark" : ""), dark: dark, manager: model)
             }
         }
-        try await render(RuleSheet(model: model, original: nil, role: .deny) {},
+        try await render(RuleSheet(model: model, draft: RuleDraft()),
                          name: "editor")
         model.page = .rules
         model.setGlass(false)
         try await render(ManagerView(model: model, version: version).modifier(AIMAppearance(model: model)),
-                         size: ManagerView.initialSize, name: "rules-solid")
+                         size: ManagerView.initialSize, name: "rules-solid", manager: model)
         model.setGlass(true)
         try await render(ManagerView(model: model, version: version)
-            .dynamicTypeSize(.accessibility3), size: ManagerView.minimumSize, name: "compact")
+            .dynamicTypeSize(.accessibility3), size: ManagerView.minimumSize, name: "compact", manager: model)
     }
 
     @MainActor
@@ -88,23 +93,28 @@ final class RenderingTests: XCTestCase {
 
     @MainActor
     private func render<Content: View>(_ content: Content, size: NSSize? = nil, name: String,
-                                      dark: Bool = false, checkPanel: Bool = false) async throws {
+                                      dark: Bool = false, checkPanel: Bool = false,
+                                      manager: DesktopModel? = nil) async throws {
         // Provide a deterministic underlay where the real app uses the system popover.
-        let view = NSHostingView(rootView: content.tint(Ink.teal).background(Color(nsColor: .windowBackgroundColor))
+        let view = NSHostingView(rootView: content.background(Color(nsColor: .windowBackgroundColor))
             .environment(\.colorScheme, dark ? .dark : .light))
         let expected = size ?? view.fittingSize
         if checkPanel {
             XCTAssertEqual(expected.width, QuickPanel.width, accuracy: 1)
-            XCTAssertTrue((300...650).contains(expected.height), "\(name): \(expected)")
+            XCTAssertTrue((210...600).contains(expected.height), "\(name): \(expected)")
         }
         let window = NSWindow(contentRect: NSRect(origin: .zero, size: expected),
-                              styleMask: [.titled, .closable, .resizable], backing: .buffered,
+                              styleMask: checkPanel ? [.borderless] : [.titled, .closable, .resizable], backing: .buffered,
                               defer: false)
         window.isReleasedWhenClosed = false
         defer { window.close() }
         window.appearance = NSAppearance(named: dark ? .darkAqua : .aqua)
         window.contentView = view
+        let toolbar = manager.map { PageToolbar(window: window, model: $0) }
+        defer { withExtendedLifetime(toolbar) {} }
         window.setContentSize(expected)
+        window.center()
+        NSApp.activate()
         window.makeKeyAndOrderFront(nil)
         try await Task.sleep(for: .milliseconds(200))
         view.layoutSubtreeIfNeeded()
@@ -124,7 +134,8 @@ final class RenderingTests: XCTestCase {
             // additional composited copy of this synthetic test window only,
             // on ephemeral GitHub-hosted runners. Never capture the display.
             if ProcessInfo.processInfo.environment["RUNNER_ENVIRONMENT"] == "github-hosted",
-               ["rules", "panel", "panel-private", "preferences-dark"].contains(name),
+               ["rules", "rules-dark", "panel", "panel-conflict", "panel-private", "preferences-dark",
+                "preferences", "export", "editor", "journal", "compact", "rules-solid"].contains(name),
                window.windowNumber > 0, window.isVisible, window.contentView === view {
                 let url = dir.appendingPathComponent("window-" + name + ".png")
                 let capture = Process()

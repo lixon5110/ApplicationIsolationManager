@@ -1,148 +1,116 @@
 import AppKit
-import SwiftUI
 import IsolationCore
+import SwiftUI
 
 enum Ink {
-    // Fixed sRGB pairs ensure secondary and colored text are readable in both appearances.
-    static func pair(_ day: UInt32, _ night: UInt32) -> Color {
-        Color(nsColor: NSColor(name: nil) { appearance in
-            let rgb = appearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua ? night : day
-            return NSColor(srgbRed: CGFloat((rgb >> 16) & 255) / 255,
-                           green: CGFloat((rgb >> 8) & 255) / 255,
-                           blue: CGFloat(rgb & 255) / 255, alpha: 1)
-        })
-    }
-
-    static let canvas = pair(0xF5F7F9, 0x171B21)
-    static let surface = pair(0xFFFFFF, 0x222831)
-    static let sidebar = pair(0xEDF2F5, 0x1B2028)
-    static let title = pair(0x172D3A, 0xF1F6FB)
-    static let subtle = pair(0x536577, 0xB3C1CF)
-    static let teal = pair(0x056D71, 0x76E6D9)
-    static let blue = pair(0x285EA6, 0x97C3FF)
-    static let amber = pair(0x96480D, 0xFFBF77)
-    static let red = pair(0xA83A41, 0xFF9B9E)
-    static let line = pair(0xDDE4EA, 0x39424F)
-    static let solid = Color(red: 0.015, green: 0.40, blue: 0.42)
-    static let night = Color(red: 0.055, green: 0.155, blue: 0.215)
-}
-
-extension Role {
-    var ink: Color {
-        switch self {
-        case .deny: Ink.red
-        case .allow: Ink.teal
-        case .observer: Ink.blue
-        }
-    }
+    // State colors are always paired with words or symbols.
+    static let warning = Color(nsColor: NSColor(name: nil) { appearance in
+        appearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua
+            ? NSColor(srgbRed: 1, green: 0.76, blue: 0.43, alpha: 1)
+            : NSColor(srgbRed: 0.59, green: 0.27, blue: 0, alpha: 1)
+    })
+    static let running = Color(nsColor: NSColor(name: nil) { appearance in
+        appearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua
+            ? NSColor(srgbRed: 0.42, green: 0.9, blue: 0.64, alpha: 1)
+            : NSColor(srgbRed: 0.05, green: 0.44, blue: 0.26, alpha: 1)
+    })
+    static let canvas = Color(nsColor: .windowBackgroundColor)
+    static let content = Color(nsColor: .textBackgroundColor)
 }
 
 extension IsolationCore.Event.Category {
-    var ink: Color {
-        switch self {
-        case .activity: Ink.teal
-        case .warning: Ink.amber
-        case .settings: Ink.blue
-        }
-    }
-
     var symbol: String {
         switch self {
-        case .activity: "waveform.path.ecg"
-        case .warning: "exclamationmark.triangle"
+        case .activity: "app.dashed"
+        case .warning: "exclamationmark.triangle.fill"
         case .settings: "slider.horizontal.3"
         }
     }
 }
 
-struct SmallAction: View {
+/// Resolve local artwork through Launch Services. Never request icons for
+/// masked rows. The fallback depicts a role, not a second app identity.
+struct AppArtwork: View {
+    let id: String?
+    let role: Role
+    var size: CGFloat = 32
+    var fallbackChat = false
+    @State private var icon: NSImage?
+    @State private var loadedID: String?
+
+    var body: some View {
+        Group {
+            if let icon, let id, loadedID == id {
+                Image(nsImage: icon).resizable().interpolation(.high).scaledToFit()
+            } else if id == Policy.exampleID || fallbackChat {
+                Image(systemName: "bubble.left.and.bubble.right.fill")
+                    .symbolRenderingMode(.hierarchical).foregroundStyle(Ink.running)
+                    .font(.system(size: size * 0.74, weight: .medium))
+            } else {
+                Image(systemName: role == .observer ? "cursorarrow.motionlines" : "macwindow")
+                    .font(.system(size: size * 0.68, weight: .medium))
+                    .foregroundStyle(.secondary)
+            }
+        }
+        .frame(width: size, height: size)
+        .accessibilityHidden(true)
+        .task(id: id) {
+            icon = nil
+            loadedID = nil
+            guard let id,
+                  let url = NSWorkspace.shared.urlForApplication(withBundleIdentifier: id) else { return }
+            icon = NSWorkspace.shared.icon(forFile: url.path)
+            loadedID = id
+        }
+    }
+}
+
+struct PanelRowStyle: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        HoverRow(configuration: configuration)
+    }
+
+    private struct HoverRow: View {
+        let configuration: ButtonStyle.Configuration
+        @State private var hovered = false
+
+        var body: some View {
+            configuration.label
+                .contentShape(Rectangle())
+                .background(.primary.opacity(configuration.isPressed ? 0.12 : (hovered ? 0.065 : 0)),
+                            in: RoundedRectangle(cornerRadius: 10))
+                .onHover { hovered = $0 }
+        }
+    }
+}
+
+struct SymbolButton: View {
     let symbol: String
     let name: String
-    var selected = false
-    var tint = Ink.subtle
+    var size: CGFloat = 28
     let action: () -> Void
 
     var body: some View {
         Button(action: action) {
             Image(systemName: symbol)
-                .font(.system(size: 14, weight: .medium))
-                .frame(width: 30, height: 30)
-                .contentShape(Rectangle())
+                .frame(width: size, height: size)
+                .contentShape(Circle())
         }
-        .buttonStyle(UtilityStyle(tint: selected ? Ink.teal : tint, selected: selected))
-        .help(name)
+        .buttonStyle(.plain)
         .accessibilityLabel(name)
+        .help(name)
     }
 }
 
-struct UtilityStyle: ButtonStyle {
-    var tint = Ink.teal
-    var selected = false
-
-    func makeBody(configuration: Configuration) -> some View {
-        UtilityContent(configuration: configuration, tint: tint, selected: selected)
-    }
-
-    private struct UtilityContent: View {
-        var configuration: ButtonStyle.Configuration
-        var tint: Color
-        var selected: Bool
-        @State private var hovering = false
-        @Environment(\.isEnabled) private var enabled
-
-        var body: some View {
-            configuration.label
-                .foregroundStyle(tint)
-                .background(tint.opacity(configuration.isPressed ? 0.20 : (hovering || selected ? 0.11 : 0)),
-                            in: RoundedRectangle(cornerRadius: 8, style: .continuous))
-                .opacity(enabled ? 1 : 0.45)
-                .onHover { hovering = $0 }
-        }
-    }
-}
-
-struct PrimaryAction: ButtonStyle {
-    @Environment(\.isEnabled) private var enabled
-    func makeBody(configuration: Configuration) -> some View {
-        configuration.label
-            .font(.body.weight(.semibold))
-            .foregroundStyle(.white)
-            .padding(.horizontal, 14)
-            .frame(minHeight: 32)
-            .background(configuration.isPressed ? Ink.night : Ink.solid,
-                        in: RoundedRectangle(cornerRadius: 9, style: .continuous))
-            .contentShape(Rectangle())
-            .opacity(enabled ? 1 : 0.48)
-    }
-}
-
-struct Separator: View {
-    var body: some View {
-        Rectangle().fill(Ink.line).frame(height: 1).accessibilityHidden(true)
-    }
-}
-
-extension View {
-    func surface(radius: CGFloat = 13) -> some View {
-        background(Ink.surface, in: RoundedRectangle(cornerRadius: radius, style: .continuous))
-            .overlay {
-                RoundedRectangle(cornerRadius: radius, style: .continuous)
-                    .strokeBorder(Ink.line, lineWidth: 0.8).allowsHitTesting(false)
-            }
-    }
-}
-
-struct PrivacyNote: View {
-    let message: String
-    var tint: Color = Ink.subtle
-    var symbol: String = "info.circle"
+struct SupportingText: View {
+    let text: String
+    var warning = false
 
     var body: some View {
-        HStack(alignment: .firstTextBaseline, spacing: 7) {
-            Image(systemName: symbol).accessibilityHidden(true)
-            Text(message).fixedSize(horizontal: false, vertical: true)
-        }
-        .font(.callout).foregroundStyle(tint)
-        .frame(maxWidth: .infinity, alignment: .leading)
+        Text(text).font(.callout)
+            .foregroundStyle(warning ? Ink.warning : Color.secondary)
+            .fixedSize(horizontal: false, vertical: true)
+            .lineSpacing(2)
+            .frame(maxWidth: .infinity, alignment: .leading)
     }
 }

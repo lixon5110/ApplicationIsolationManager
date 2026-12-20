@@ -20,6 +20,18 @@ final class DesktopModel: ObservableObject {
     @Published private(set) var preferGlass: Bool
     @Published var page: ManagerPage = .rules
     @Published var notice: String?
+    @Published var selectedID: String?
+    @Published var query = ""
+    @Published var findRevision = 0
+    @Published private(set) var confirmedIDs = Set<String>()
+    @Published var roleFilter: Role?
+    @Published var journalFilter: IsolationCore.Event.Category?
+    @Published var draft: RuleDraft?
+    @Published var removing: Rule?
+    @Published private(set) var lastRemoval: Rule?
+    @Published private(set) var review: FileReview?
+    @Published private(set) var checkingFile = false
+    private var reviewRevision = UUID()
 
     private let preferences: UserDefaults
     private let storageKey = "application-isolation.policy.v1"
@@ -49,6 +61,7 @@ final class DesktopModel: ObservableObject {
                 journal.append(.badArchive, at: now())
             }
         }
+        selectedID = policy.rules.first(where: { $0.id == Policy.exampleID })?.id ?? policy.rules.first?.id
         if readApps == nil { watchDesktop() }
         refresh()
     }
@@ -202,10 +215,15 @@ final class DesktopModel: ObservableObject {
             guard preferences.data(forKey: storageKey) == data else {
                 throw CocoaError(.fileWriteUnknown)
             }
+            if reset || next.rules != policy.rules || next.restrictOthers != policy.restrictOthers {
+                review = nil
+                reviewRevision = UUID()
+                lastRemoval = nil
+            }
             policy = next
             damagedPreferences = false
             journal.append(reset ? .restoredDefaults : .policyChanged, at: now())
-            notice = "本地设置已保存。"
+            notice = nil
             refresh()
             return true
         } catch {
@@ -217,7 +235,9 @@ final class DesktopModel: ObservableObject {
 
     func clearJournal() { journal.clear() }
 
-    func resetPreferences() { save(Policy(), reset: true) }
+    func resetPreferences() {
+        if save(Policy(), reset: true) { select(Policy.exampleID) }
+    }
 
     func setStrict(_ enabled: Bool) {
         var updated = policy
@@ -234,7 +254,9 @@ final class DesktopModel: ObservableObject {
             } else {
                 try updated.add(rule)
             }
-            return save(updated)
+            guard save(updated) else { return false }
+            select(rule.id)
+            return true
         } catch {
             journal.append(.rejectedRule, at: now())
             switch error as? PolicyError {
@@ -247,9 +269,56 @@ final class DesktopModel: ObservableObject {
     }
 
     func remove(_ id: String) {
+        guard let item = policy.rules.first(where: { $0.id == id }) else { return }
         var updated = policy
         updated.remove(id)
-        save(updated)
+        if save(updated) {
+            lastRemoval = item
+            if selectedID == id { selectedID = filteredRules.first?.id }
+            notice = "已移除本地规则。"
+        }
+    }
+
+    func undoRemoval() {
+        guard let item = lastRemoval else { return }
+        if addRule(item.id, role: item.role) { notice = "已恢复规则。" }
+    }
+
+    func chooseConfiguration() {
+        guard !checkingFile, !damagedPreferences, (try? policy.fragment()) != nil else { return }
+        let picker = NSOpenPanel()
+        picker.title = "只读核对 Computer Use 配置"
+        picker.prompt = "核对文件"
+        picker.message = "请选择实际使用的 config.toml。按 ⇧⌘G 可前往 ~/.codex/。"
+        picker.allowsMultipleSelection = false
+        picker.canChooseFiles = true
+        picker.canChooseDirectories = false
+        picker.resolvesAliases = false
+        guard picker.runModal() == .OK, let url = picker.url else { return }
+        Task { await checkConfiguration(url) }
+    }
+
+    func checkConfiguration(_ url: URL) async {
+        guard !checkingFile, !damagedPreferences else { return }
+        checkingFile = true
+        review = nil
+        let revision = reviewRevision
+        let expected = policy
+        let scoped = url.startAccessingSecurityScopedResource()
+        defer {
+            if scoped { url.stopAccessingSecurityScopedResource() }
+            checkingFile = false
+        }
+        let result = await Task.detached(priority: .userInitiated) {
+            ConfigurationCheck.read(url, policy: expected)
+        }.value
+        guard revision == reviewRevision else { return }
+        recordReview(result)
+    }
+
+    func recordReview(_ result: ConfigurationCheck) {
+        review = FileReview(result: result, time: now())
+        journal.append(result == .matches ? .fileMatched : .fileMismatch, at: now())
     }
 }
 
@@ -273,6 +342,17 @@ extension DesktopModel {
             return nil
         }
         return id
+    }
+
+    func compareInstalledApp(with rule: Rule) {
+        notice = nil
+        guard let identifier = chooseApp() else { return }
+        confirmedIDs.insert(identifier)
+        if identifier != rule.id {
+            draft = RuleDraft(original: rule, candidate: identifier)
+        } else {
+            notice = "所选应用的 Bundle ID 与本地规则一致。"
+        }
     }
 
     func copyPolicy() {

@@ -53,6 +53,7 @@ final class MenuController: NSObject {
     let item: NSStatusItem
     let panel = NSPopover()
     private(set) var managerWindow: NSWindow?
+    private(set) var pageToolbar: PageToolbar?
     private var subscription: AnyCancellable?
 
     init(model: DesktopModel) {
@@ -70,7 +71,7 @@ final class MenuController: NSObject {
         panel.behavior = .transient
         panel.animates = !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
         let quickPanel = QuickPanel(model: model) { [weak self] destination in
-            self?.show(destination)
+            self?.open(destination)
         }
         .modifier(AIMAppearance(model: model))
         .onGeometryChange(for: CGSize.self) { proxy in proxy.size } action: { [weak self] size in
@@ -127,11 +128,17 @@ final class MenuController: NSObject {
         panel.show(relativeTo: button.bounds, of: button, preferredEdge: .minY)
     }
 
-    func show(_ page: ManagerPage) {
+    func show(_ page: ManagerPage) { open(.page(page)) }
+
+    func open(_ destination: MenuLink) {
         panel.performClose(nil)
         AppDelegate.useAccessoryPolicy()
-        model.page = page
-        model.notice = nil
+        if let sheet = managerWindow?.attachedSheet {
+            NSApp.activate()
+            managerWindow?.makeKeyAndOrderFront(nil)
+            sheet.makeKeyAndOrderFront(nil)
+            return
+        }
         model.refresh()
         let window: NSWindow
         if let existing = managerWindow {
@@ -141,7 +148,7 @@ final class MenuController: NSObject {
             window = NSWindow(contentViewController: hosting)
             window.styleMask = [.titled, .closable, .resizable]
             window.title = "应用隔离助手"
-            window.titlebarSeparatorStyle = .none
+            pageToolbar = PageToolbar(window: window, model: model)
             window.isReleasedWhenClosed = false
             window.isRestorable = false
             window.setContentSize(ManagerView.initialSize)
@@ -151,6 +158,7 @@ final class MenuController: NSObject {
         }
         NSApp.activate()
         window.makeKeyAndOrderFront(nil)
+        model.navigate(destination)
     }
 
     /// An accessory app has no visible menu bar of its own. Standard responder
@@ -172,6 +180,16 @@ final class MenuController: NSObject {
         edit.addItem(withTitle: "复制", action: #selector(NSText.copy(_:)), keyEquivalent: "c")
         edit.addItem(withTitle: "粘贴", action: #selector(NSText.paste(_:)), keyEquivalent: "v")
         edit.addItem(withTitle: "全选", action: #selector(NSText.selectAll(_:)), keyEquivalent: "a")
+        let navigation = NSMenu(title: "显示")
+        root.addItem(withTitle: navigation.title, action: nil, keyEquivalent: "").submenu = navigation
+        for (index, page) in ManagerPage.allCases.enumerated() {
+            let item = navigation.addItem(withTitle: page.title, action: #selector(selectPage(_:)),
+                                          keyEquivalent: String(index + 1))
+            item.tag = index
+            item.target = self
+        }
+        navigation.addItem(.separator())
+        navigation.addItem(withTitle: "查找应用…", action: #selector(findApp), keyEquivalent: "f").target = self
         return root
     }
 
@@ -185,6 +203,7 @@ final class MenuController: NSObject {
         }
         menu.autoenablesItems = false
         add("应用名单…", #selector(rules))
+        add("核对配置…", #selector(configuration))
         add("事件日志…", #selector(logs))
         add("偏好设置…", #selector(options))
         menu.addItem(.separator())
@@ -195,7 +214,18 @@ final class MenuController: NSObject {
         return menu
     }
 
+    @objc private func findApp() {
+        guard managerWindow?.attachedSheet == nil, model.draft == nil else { return }
+        show(.rules)
+        DispatchQueue.main.async { [weak self] in self?.model.findRevision += 1 }
+    }
+
+    @objc private func selectPage(_ sender: NSMenuItem) {
+        if ManagerPage.allCases.indices.contains(sender.tag) { show(ManagerPage.allCases[sender.tag]) }
+    }
+
     @objc private func rules() { show(.rules) }
+    @objc private func configuration() { show(.export) }
     @objc private func logs() { show(.journal) }
     @objc private func options() { show(.preferences) }
     @objc private func toggleMask() { model.setMaskNames(!model.maskNames) }

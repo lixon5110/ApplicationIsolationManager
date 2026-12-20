@@ -1,5 +1,10 @@
 import Foundation
 import TOMLDecoder
+#if canImport(Darwin)
+import Darwin
+#else
+import Glibc
+#endif
 
 /// This is an observation of one selected file at a point in time. It makes
 /// no assertion about client loading, policy precedence or input enforcement.
@@ -27,11 +32,19 @@ public enum ConfigurationCheck: Equatable, Sendable {
     public static func read(_ url: URL, policy: Policy) -> Self {
         guard url.isFileURL, url.lastPathComponent == "config.toml" else { return .wrongFile }
         do {
-            let info = try url.resourceValues(forKeys: [.isRegularFileKey, .isSymbolicLinkKey, .fileSizeKey])
-            guard info.isRegularFile == true, info.isSymbolicLink != true else { return .wrongFile }
-            if let size = info.fileSize, size > maximumBytes { return .tooLarge }
-            let file = try FileHandle(forReadingFrom: url)
+            // URL resource values may be cached even after a file is replaced.
+            // Inspect the opened descriptor and never follow a final symlink.
+            let descriptor: Int32 = url.withUnsafeFileSystemRepresentation { name in
+                guard let name else { return -1 }
+                return open(name, O_RDONLY | O_NOFOLLOW | O_NONBLOCK | O_CLOEXEC)
+            }
+            guard descriptor >= 0 else { return errno == ELOOP ? .wrongFile : .unreadable }
+            let file = FileHandle(fileDescriptor: descriptor, closeOnDealloc: true)
             defer { try? file.close() }
+            var info = stat()
+            guard fstat(descriptor, &info) == 0 else { return .unreadable }
+            guard (info.st_mode & S_IFMT) == S_IFREG else { return .wrongFile }
+            if info.st_size > maximumBytes { return .tooLarge }
             var bytes = Data()
             while bytes.count <= maximumBytes {
                 guard let chunk = try file.read(upToCount: min(65536, maximumBytes + 1 - bytes.count)),
