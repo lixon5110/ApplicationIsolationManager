@@ -125,7 +125,7 @@ extension DesktopModel {
                          detail: String(localized: "当前未发现目标应用。后台助手可能不可见。"))
         default:
             return .init(tone: .quiet, short: String(localized: "待机"), headline: String(localized: "未发现应用共存"),
-                         detail: String(localized: "助手仅监测运行状态，无法拦截访问。"))
+                         detail: String(localized: "后台助手可能不可见，请单独确认共享状态。"))
         }
     }
 

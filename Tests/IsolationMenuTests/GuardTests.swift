@@ -147,6 +147,34 @@ final class GuardTests: XCTestCase {
     }
 
     @MainActor
+    func testDismissalDoesNotClearUnresolvedQuitOrCauseRetry() async throws {
+        let d = GuardDesktop()
+        let model = d.makeGuard(try preferences())
+        let apps = [d.chat, d.controller()]
+        d.accepts = false
+        model.configure(.quit, selected: d.selected)
+        model.update(apps, policy: Policy(), now: d.start)
+        model.dismiss()
+        XCTAssertNil(model.prompt)
+        XCTAssertEqual(model.attention, .rejected)
+        model.preview()
+        XCTAssertEqual(model.prompt, .preview)
+        model.dismiss()
+        model.update(apps, policy: Policy(), now: d.start + 60)
+        XCTAssertEqual(model.attention, .rejected)
+        XCTAssertEqual(d.attempts, [832])
+        model.update([d.chat], policy: Policy(), now: d.start + 61)
+        XCTAssertNil(model.attention)
+        model.update([d.chat, d.controller(987)], policy: Policy(), now: d.start + 62)
+        XCTAssertEqual(model.attention, .rejected)
+        model.configure(.remind)
+        model.update(apps, policy: Policy(), now: d.start + 63)
+        XCTAssertNil(model.attention)
+        XCTAssertEqual(model.prompt, .instruction)
+        XCTAssertEqual(d.attempts, [832, 987])
+    }
+
+    @MainActor
     func testStartupWithOverlapRequiresIntactLocalRule() async throws {
         let settings = try preferences()
         let d = GuardDesktop()

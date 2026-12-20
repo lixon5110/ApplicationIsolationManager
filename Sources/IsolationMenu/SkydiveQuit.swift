@@ -8,13 +8,20 @@ import Security
 /// The optional build runs as the logged-in user without a privilege helper.
 @MainActor
 enum SkydiveQuit {
+    /// Only the binding is stored after confirmation. The identity shown
+    /// to the user comes from the verified leaf certificate, never the app name.
+    struct Selection {
+        let binding: ControllerBinding
+        let signer: String
+    }
+
     #if AUTO_QUIT
     static let available = Bundle.main.bundleIdentifier == "local.aim.Manager.AutoQuit"
     #else
     static let available = false
     #endif
 
-    static func inspect(_ url: URL) -> ControllerBinding? {
+    static func inspect(_ url: URL) -> Selection? {
         #if AUTO_QUIT || DEBUG
         guard url.isFileURL, url.pathExtension.lowercased() == "app",
               let bundle = Bundle(url: url),
@@ -29,8 +36,12 @@ enum SkydiveQuit {
               let team = info[kSecCodeInfoTeamIdentifier as String] as? String,
               let binding = ControllerBinding(identifier: identifier, executable: executable, team: team),
               let expected = requirement(for: binding),
-              SecStaticCodeCheckValidity(code, [], expected) == errSecSuccess else { return nil }
-        return binding
+              SecStaticCodeCheckValidity(code, [], expected) == errSecSuccess,
+              let certificates = info[kSecCodeInfoCertificates as String] as? [SecCertificate],
+              let leaf = certificates.first, let summary = SecCertificateCopySubjectSummary(leaf) else { return nil }
+        let signer = (summary as String).trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !signer.isEmpty, signer.rangeOfCharacter(from: .controlCharacters) == nil else { return nil }
+        return Selection(binding: binding, signer: signer)
         #else
         return nil
         #endif

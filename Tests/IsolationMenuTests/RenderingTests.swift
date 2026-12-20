@@ -100,10 +100,25 @@ final class RenderingTests: XCTestCase {
         let plan = RuleRestore(current: model.policy, proposed: RuleBackup(incoming))
         try await render(RestoreSheet(model: model, plan: plan), name: "restore")
         let guardModel = GuardModel(settings: settings, canQuit: true, request: { _, _ in false })
-        let alternate = DesktopModel(preferences: settings, readApps: { [] }, guardController: guardModel)
+        let simulated = TestDesktop()
+        let alternate = DesktopModel(preferences: settings, readApps: { simulated.apps }, guardController: guardModel)
         alternate.page = .preferences
         try await render(ManagerView(model: alternate, version: version), size: ManagerView.initialSize,
                          name: "guard-auto", manager: alternate)
+        let controller = try XCTUnwrap(ControllerBinding(identifier: "example.Skydive",
+                                                        executable: "Skydive", team: "EXAMPLE123"))
+        guardModel.configure(.quit, selected: controller)
+        try await render(ManagerView(model: alternate, version: version), size: ManagerView.initialSize,
+                         name: "guard-bound", manager: alternate)
+        simulated.apps += [AppInfo(bundleID: Policy.exampleID, name: "微信"),
+                            AppInfo(bundleID: controller.identifier, executable: controller.executable,
+                                    processID: 900, launchDate: simulated.date)]
+        alternate.refresh()
+        guardModel.dismiss()
+        XCTAssertEqual(guardModel.attention, .rejected)
+        try await renderPanel(alternate, name: "guard-failed")
+        try await render(ManagerView(model: alternate, version: version), size: ManagerView.initialSize,
+                         name: "guard-check", manager: alternate)
         model.clearReview()
         try await render(RuleSheet(model: model, draft: RuleDraft()), name: "editor")
         try await render(RuleSheet(model: model, draft: RuleDraft(candidate: Policy.exampleID)),

@@ -46,7 +46,7 @@ final class DesktopFixture: NSObject, NSApplicationDelegate {
               ManagerPage.rules.title == (english ? "Apps" : "应用"),
               model.panelTitle == (english ? "No overlap detected" : "未发现应用共存"),
               model.panelRows.first?.title == (english ? "WeChat" : "微信"),
-              shell.item.button?.toolTip?.contains(english ? "Monitoring only" : "仅监测") == true else {
+              shell.item.button?.toolTip?.contains(english ? "Access is not blocked" : "无法强制隔离") == true else {
             NSLog("Unexpected display language in native fixture %@", Bundle.main.preferredLocalizations.joined(separator: ","))
             throw CocoaError(.executableLoad)
         }
@@ -67,7 +67,7 @@ final class DesktopFixture: NSObject, NSApplicationDelegate {
         try await Task.sleep(for: .milliseconds(350))
         try record(popover, "native-alert")
         guard let reminder = shell.alerts?.panel, reminder.isVisible,
-              reminder.title == (english ? "Skydive, leave WeChat alone" : "Skydive，请勿操作微信"),
+              reminder.title == (english ? "Skydive, don’t control WeChat" : "Skydive，请勿操作微信"),
               reminder.styleMask.contains(.nonactivatingPanel) else { throw CocoaError(.executableLoad) }
         try record(reminder, "native-reminder")
         model.weChatGuard.dismiss()

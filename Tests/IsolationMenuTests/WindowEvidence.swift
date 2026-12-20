@@ -11,7 +11,8 @@ func captureTestWindow(_ window: NSWindow, name: String) throws {
           ["rules", "rules-dark", "panel", "panel-conflict", "panel-private", "preferences-dark",
            "preferences", "export", "editor", "journal", "compact", "rules-solid",
            "live", "live-conflict", "live-editor", "audit", "audit-conflict", "restore",
-           "guard-reminder", "guard-masked", "guard-auto", "no-match"].contains(name) else { return }
+           "guard-reminder", "guard-masked", "guard-auto", "guard-bound", "guard-check",
+           "guard-failed", "no-match"].contains(name) else { return }
     let dir = URL(fileURLWithPath: #filePath)
         .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
         .appendingPathComponent("Artifacts/Views")

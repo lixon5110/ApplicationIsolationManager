@@ -20,6 +20,9 @@ final class GuardModel: ObservableObject {
     @Published private(set) var mode: GuardMode = .remind
     @Published private(set) var binding: ControllerBinding?
     @Published private(set) var prompt: Reason?
+    /// Closing a warning only hides the panel. Keep the failure visible
+    /// until the overlap, the selected action or the matching instance changes.
+    @Published private(set) var attention: Reason?
     @Published private(set) var requested = false
     @Published private(set) var overlap = false
     var refresh: (() -> Void)?
@@ -68,6 +71,7 @@ final class GuardModel: ObservableObject {
         guard next != previousPlan else { return }
         previousPlan = next
         stopWaiting()
+        attention = nil
         switch next {
         case .idle:
             prompt = nil
@@ -109,6 +113,7 @@ final class GuardModel: ObservableObject {
     func dismiss() { prompt = nil }
 
     private func show(_ reason: Reason) {
+        if mode == .quit { attention = reason }
         prompt = reason
         log?(.guardPrompt)
     }
@@ -123,6 +128,7 @@ final class GuardModel: ObservableObject {
     private func resetEpisode() {
         stopWaiting()
         previousPlan = .idle
+        attention = nil
         prompt = nil
     }
 }

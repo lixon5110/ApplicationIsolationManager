@@ -95,7 +95,7 @@ final class MenuController: NSObject {
         let state = model.status
         if displayedItem?.state == state, displayedItem?.text == model.showStatusText { return }
         displayedItem = (state, model.showStatusText)
-        let description = String(localized: "应用状态，\(state.headline)。仅监测，无法强制隔离。")
+        let description = String(localized: "应用状态，\(state.headline)。无法强制隔离。")
         let icon = NSImage(systemSymbolName: state.symbol, accessibilityDescription: nil)
         icon?.isTemplate = true
         button.image = icon

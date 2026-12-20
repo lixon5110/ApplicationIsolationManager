@@ -24,7 +24,8 @@ struct GuardStatus: View {
                 Image(systemName: "bell.badge").frame(width: 28).accessibilityHidden(true)
                 Text("同时运行时")
                 Spacer()
-                Text(label).font(.callout).foregroundStyle(.secondary).lineLimit(1)
+                Text(label).font(.callout)
+                    .foregroundStyle(guardModel.attention == nil ? Color.secondary : Ink.warning).lineLimit(1)
                 Image(systemName: "chevron.right").font(.caption.weight(.semibold))
                     .foregroundStyle(.secondary).accessibilityHidden(true)
             }
@@ -34,6 +35,7 @@ struct GuardStatus: View {
 
     private var label: String {
         if guardModel.requested { return String(localized: "已请求退出") }
+        if guardModel.attention != nil { return String(localized: "退出需检查") }
         if guardModel.mode == .quit && masked { return String(localized: "请求退出控制端") }
         return guardModel.mode.label
     }
@@ -41,7 +43,7 @@ struct GuardStatus: View {
 
 struct GuardPreferences: View {
     @ObservedObject var guardModel: GuardModel
-    @State private var pending: ControllerBinding?
+    @State private var pending: SkydiveQuit.Selection?
     @State private var invalid = false
     @State private var confirming = false
     private let releaseURL = URL(string: "https://github.com/lixon5110/ApplicationIsolationManager/releases/latest")!
@@ -70,6 +72,9 @@ struct GuardPreferences: View {
                     .disabled(guardModel.prompt != nil || guardModel.requested)
             }
             if let binding = guardModel.binding, guardModel.mode == .quit {
+                if let warning = guardModel.attention?.explanation {
+                    SupportingText(text: warning, warning: true)
+                }
                 LabeledContent {
                     Button("重新选择…") { chooseController() }
                 } label: {
@@ -93,10 +98,11 @@ struct GuardPreferences: View {
             Text("请选择有有效签名的 Skydive 或 SkydiveHelper 应用包。不能绑定微信、Codex 或 ChatGPT。")
         }
         .alert("允许自动请求退出？", isPresented: $confirming, presenting: pending) { selection in
-            Button("启用自动退出") { guardModel.configure(.quit, selected: selection) }
+            Button("启用自动退出") { guardModel.configure(.quit, selected: selection.binding) }
             Button("取消", role: .cancel) {}
         } message: { selection in
-            Text(verbatim: selection.identifier + "\nTeam ID · " + selection.team + "\n\n" +
+            Text(verbatim: selection.signer + "\n" + selection.binding.executable + " · " +
+                 selection.binding.identifier + "\nTeam ID · " + selection.binding.team + "\n\n" +
                  String(localized: "请核对发布者。微信与所选应用同时运行时会立即请求后者退出，可能中断任务。只保存标识符、可执行文件名和团队 ID。"))
         }
     }
