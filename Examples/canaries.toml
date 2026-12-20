@@ -1,0 +1,7 @@
+# Computer Use only. Review and merge. Skydive coverage is unverified.
+[computer_use]
+default_app_access = "deny"
+
+[computer_use.macos.bundle_ids]
+"local.aim.Control" = "allow"
+"local.aim.Target" = "deny"

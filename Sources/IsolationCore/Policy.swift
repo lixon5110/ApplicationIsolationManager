@@ -71,6 +71,13 @@ public struct Policy: Equatable, Sendable {
         return lines.joined(separator: "\n") + "\n"
     }
 
+    public func export(to url: URL) throws {
+        guard url.isFileURL, url.pathExtension.lowercased() == "toml",
+              !["config.toml", "requirements.toml"].contains(url.lastPathComponent.lowercased())
+        else { throw CocoaError(.fileWriteInvalidFileName) }
+        try Data(fragment().utf8).write(to: url, options: .withoutOverwriting)
+    }
+
     // Revalidate persisted rules through the same gate as interactive edits.
     private struct Archive: Codable {
         let version: Int

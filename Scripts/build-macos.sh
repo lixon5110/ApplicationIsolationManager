@@ -42,7 +42,9 @@ bundle_app "AIM Target" AccessCanary AIMTarget local.aim.Target Canary
 bundle_app "AIM Control" AccessCanary AIMControl local.aim.Control Canary
 
 cp README.md "$out/"
-cp -R Docs "$out/"
+cp -R Docs Examples "$out/"
+mkdir -p "$out/Scripts"
+cp Scripts/verify_policy.py "$out/Scripts/"
 ditto -c -k --sequesterRsrc --keepParent "$out" "$stage/AIM-macOS-arm64.zip"
 if [[ -e Artifacts/ApplicationIsolationManager ]]; then
     mv Artifacts/ApplicationIsolationManager "$stage/previous"

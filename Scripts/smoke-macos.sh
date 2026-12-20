@@ -14,9 +14,12 @@ for name in "IsolationMenu" "AIM Target" "AIM Control"; do
     app="$PWD/$name.app"
     exe="$(plutil -extract CFBundleExecutable raw "$app/Contents/Info.plist")"
     codesign --verify --strict "$app"
-    codesign --display --entitlements - "$app" | python3 -c '
+    codesign --display --entitlements - --xml "$app" | python3 -c '
 import plistlib, sys
-actual = plistlib.loads(sys.stdin.buffer.read())
+blob = sys.stdin.buffer.read()
+if not blob.startswith((b"<?xml", b"<plist", b"bplist")):
+    sys.exit("Expected signed entitlements in XML, got " + repr(blob[:60]))
+actual = plistlib.loads(blob)
 expected = {"com.apple.security.app-sandbox": True}
 if sys.argv[1] == "IsolationMenu":
     expected["com.apple.security.files.user-selected.read-write"] = True

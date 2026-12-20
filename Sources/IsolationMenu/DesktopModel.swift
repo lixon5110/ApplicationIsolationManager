@@ -154,7 +154,7 @@ final class DesktopModel: ObservableObject {
     }
 
     func exportPolicy() {
-        guard !damagedPreferences, let text = try? policy.fragment() else { return }
+        guard !damagedPreferences else { return }
         let panel = NSSavePanel()
         panel.title = "导出 Computer Use 规则片段"
         panel.prompt = "新建文件"
@@ -162,10 +162,7 @@ final class DesktopModel: ObservableObject {
         panel.message = "请新建 .toml 文件。不会覆盖现有配置，也不会自动应用。"
         guard panel.runModal() == .OK, let url = panel.url else { return }
         do {
-            guard url.pathExtension.lowercased() == "toml",
-                  !["config.toml", "requirements.toml"].contains(url.lastPathComponent.lowercased())
-            else { throw CocoaError(.fileWriteInvalidFileName) }
-            try Data(text.utf8).write(to: url, options: .withoutOverwriting)
+            try policy.export(to: url)
             journal.append(.exported)
             notice = "已导出片段。请核对并合并，再重启客户端验证。"
         } catch {

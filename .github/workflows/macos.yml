@@ -28,9 +28,11 @@ jobs:
           swift --version
       - name: Test policy and monitor
         run: swift test --disable-swift-testing --enable-code-coverage
+      - name: Check TOML file comparisons
+        run: python3 -m unittest discover -s Tests/PolicyTool -v
       - name: Package and verify signed applications
         run: Scripts/build-macos.sh
-      - name: Launch three isolated test processes
+      - name: Verify app entitlements and start all three apps
         run: Scripts/smoke-macos.sh
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
