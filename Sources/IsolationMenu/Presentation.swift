@@ -70,6 +70,7 @@ extension DesktopModel {
         if (try? policy.fragment()) == nil { return "待完善" }
         if checkingFile { return "核对中…" }
         guard let review else { return "未核对" }
+        if review.report.addition != nil { return "缺少拒绝项" }
         return review.result == .matches ? "上次核对一致" : "需要检查"
     }
 

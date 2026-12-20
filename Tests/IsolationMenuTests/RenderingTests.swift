@@ -74,6 +74,11 @@ final class RenderingTests: XCTestCase {
                                  name: page.rawValue + (dark ? "-dark" : ""), dark: dark, manager: model)
             }
         }
+        model.page = .export
+        model.recordReview(ConfigurationCheck.assessment(Data("[computer_use.macos.bundle_ids]".utf8),
+                                                         policy: model.policy))
+        try await render(ManagerView(model: model, version: version), size: ManagerView.minimumSize,
+                         name: "audit", manager: model)
         try await render(RuleSheet(model: model, draft: RuleDraft()),
                          name: "editor")
         model.page = .rules

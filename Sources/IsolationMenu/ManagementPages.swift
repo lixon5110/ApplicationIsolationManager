@@ -24,7 +24,7 @@ struct ExportView: View {
                     HStack(spacing: 12) {
                         Text("配置片段").font(.headline)
                         Spacer()
-                        Button("复制") { model.copyPolicy() }
+                        Button("复制全部") { model.copyPolicy() }
                             .help("复制应用标识符和规则到系统剪贴板，可能同步到其他设备")
                         Button("另存为…") { model.exportPolicy() }
                     }.padding(.horizontal, 16).frame(minHeight: 44)
@@ -49,9 +49,18 @@ struct ExportView: View {
                                     .font(.callout).foregroundStyle(.secondary)
                             }
                         }
-                        SupportingText(text: model.review?.result.message ??
-                                       "先备份并手动合并到 config.toml，再选择该文件核对。助手不会改写配置。",
-                                       warning: model.reviewNeedsAttention)
+                        if let addition = model.review?.report.addition {
+                            SupportingText(text: addition.placement == .endOfFile
+                                           ? "请备份配置。把缺失项另起一行粘贴到文件末尾，保存后再核对。"
+                                           : "请备份配置。把缺失项放在 [computer_use.macos.bundle_ids] 标题下一行，保存后再核对。",
+                                           warning: true)
+                            Button("复制缺失项") { model.copyAddition() }
+                                .buttonStyle(.link).help("只复制所需的拒绝规则到系统剪贴板")
+                        } else {
+                            SupportingText(text: model.review?.result.message ??
+                                           "选择正在使用的 config.toml，检查还缺哪些规则。助手不会改写文件。",
+                                           warning: model.reviewNeedsAttention)
+                        }
                     }
                     Spacer(minLength: 0)
                     if model.checkingFile { ProgressView().controlSize(.small) }

@@ -48,32 +48,34 @@ final class DesktopFixture: NSObject, NSApplicationDelegate {
         guard let popover = shell.panel.contentViewController?.view.window, shell.panel.isShown else {
             throw CocoaError(.executableLoad)
         }
-        try captureTestWindow(popover, name: "active-menu")
+        try record(popover, "native-menu")
         apps += [
             AppInfo(bundleID: Policy.exampleID, name: "微信", isActive: true),
             AppInfo(bundleID: "local.example.Skydive", name: "SkydiveHelper")
         ]
         model.refresh()
         try await Task.sleep(for: .milliseconds(350))
-        try captureTestWindow(popover, name: "active-alert")
+        try record(popover, "native-alert")
         _ = model.addRule("local.example.Skydive", role: .observer)
         model.select(Policy.exampleID)
         shell.show(.rules)
         guard let window = shell.managerWindow else { throw CocoaError(.executableLoad) }
         window.appearance = NSAppearance(named: .aqua)
-        try await capture(window, "active-rules")
+        try await capture(window, "native-rules")
         window.appearance = NSAppearance(named: .darkAqua)
-        try await capture(window, "active-dark")
+        try await capture(window, "native-dark")
         window.appearance = NSAppearance(named: .aqua)
+        let document = Data("local='fixture'".utf8)
+        model.recordReview(ConfigurationCheck.assessment(document, policy: model.policy))
         shell.show(.export)
-        try await capture(window, "active-config")
+        try await capture(window, "native-config")
         shell.show(.journal)
-        try await capture(window, "active-log")
+        try await capture(window, "native-log")
         shell.show(.preferences)
-        try await capture(window, "active-general")
+        try await capture(window, "native-general")
         shell.show(.rules)
         model.query = "no-such-application"
-        try await capture(window, "active-empty")
+        try await capture(window, "native-empty")
         guard NSApp.activationPolicy() == .accessory else { throw CocoaError(.executableLoad) }
         let result = "Native fixture isKeyWindow \(window.isKeyWindow), NSApp active \(NSApp.isActive), accessory policy verified"
         let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
@@ -82,6 +84,28 @@ final class DesktopFixture: NSObject, NSApplicationDelegate {
 
     private func capture(_ window: NSWindow, _ name: String) async throws {
         try await Task.sleep(for: .milliseconds(480))
-        try captureTestWindow(window, name: name)
+        guard window.canBecomeKey, window.isVisible,
+              window.toolbar?.selectedItemIdentifier?.rawValue == controller?.model.page.rawValue else {
+            throw CocoaError(.executableLoad)
+        }
+        try record(window, name)
+    }
+
+    /// Use the host's own content view. The standalone app has no screen
+    /// recording permission and must never request access to another window.
+    private func record(_ window: NSWindow, _ name: String) throws {
+        guard let view = window.contentView, view.bounds.width > 0, view.bounds.height > 0 else {
+            throw CocoaError(.executableLoad)
+        }
+        view.layoutSubtreeIfNeeded()
+        guard let bitmap = view.bitmapImageRepForCachingDisplay(in: view.bounds) else {
+            throw CocoaError(.fileWriteUnknown)
+        }
+        view.cacheDisplay(in: view.bounds, to: bitmap)
+        guard let data = bitmap.representation(using: .png, properties: [:]), data.count > 2_000 else {
+            throw CocoaError(.fileWriteUnknown)
+        }
+        let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
+        try data.write(to: root.appendingPathComponent("Artifacts/Views/host-" + name + ".png"))
     }
 }

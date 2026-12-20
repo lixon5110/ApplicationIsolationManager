@@ -15,12 +15,12 @@ plutil -replace CFBundleIdentifier -string "local.aim.WindowFixture" "$plist"
 plutil -replace CFBundleExecutable -string "WindowFixture" "$plist"
 xcrun swiftc -parse-as-library -swift-version 6 -target arm64-apple-macosx26.0 \
     -I "$bin/Modules" -profile-generate \
-    "$PWD/Scripts/DesktopFixture.swift" "$PWD/Tests/IsolationMenuTests/WindowEvidence.swift" \
+    "$PWD/Scripts/DesktopFixture.swift" \
     "$bin/IsolationMenu.build/"*.swift.o "$bin/IsolationCore.build/"*.swift.o \
     "$bin/TOMLDecoder.build/"*.swift.o -o "$fixture/Contents/MacOS/WindowFixture"
 codesign --force --sign - "$fixture"
 open -n -W --env GITHUB_ACTIONS=true --env RUNNER_ENVIRONMENT=github-hosted \
     --env "LLVM_PROFILE_FILE=$stage/window.profraw" "$fixture"
 cat Artifacts/desktop-check.txt
-test -s Artifacts/Views/window-active-rules.png
-test -s Artifacts/Views/window-active-alert.png
+test -s Artifacts/Views/host-native-rules.png
+test -s Artifacts/Views/host-native-alert.png

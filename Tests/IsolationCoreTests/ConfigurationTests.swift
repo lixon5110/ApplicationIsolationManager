@@ -80,3 +80,44 @@ final class ConfigurationTests: XCTestCase {
         XCTAssertEqual(ConfigurationCheck.read(file, policy: policy), .wrongFile)
     }
 }
+
+extension ConfigurationTests {
+    func testInsertionPreviewNeverCopiesUnrelatedTextOrExistingDecisions() throws {
+        var policy = Policy()
+        try policy.add(Rule("local.Deny", .deny))
+        try policy.add(Rule("local.Agent", .observer))
+        let config = Data("personal='SENSITIVE'\n[other]\nflag=true".utf8)
+        let report = ConfigurationCheck.assessment(config, policy: policy)
+        let addition = try XCTUnwrap(report.addition)
+        XCTAssertEqual(addition.placement, .endOfFile)
+        XCTAssertFalse(addition.snippet.contains("SENSITIVE"))
+        XCTAssertFalse(addition.snippet.contains("local.Agent"))
+        XCTAssertEqual(ConfigurationCheck.inspect(config + Data(("\n" + addition.snippet).utf8),
+                                                  policy: policy), .matches)
+        let header = "[computer_use.macos.bundle_ids] # local rules\r\n"
+        let existing = header + "'local.Deny'='deny'\r\n'private.Other'='allow'\r\n[other]\r\nx=4"
+        let second = ConfigurationCheck.assessment(Data(existing.utf8), policy: policy)
+        XCTAssertEqual(second.addition?.placement, .existingTable)
+        XCTAssertEqual(second.addition?.snippet, "\"com.tencent.xinWeChat\" = \"deny\"\n")
+        XCTAssertEqual(second.result, .missingRule)
+    }
+
+    func testNoInsertionForAmbiguityConflictOrStrictPolicy() throws {
+        let header = "[computer_use.macos.bundle_ids]\n"
+        for text in [
+            header + "'com.tencent.xinWeChat'='allow'",
+            header + "'com.tencent.xinwechat'='deny'",
+            "computer_use.macos.bundle_ids.'test.Example'='deny'",
+            "note='''\n" + header + "'''\n" + header,
+            "computer_use.default_app_access='deny'",
+            "bad='invalid",
+            try Policy().fragment()
+        ] {
+            XCTAssertNil(ConfigurationCheck.assessment(Data(text.utf8), policy: Policy()).addition)
+        }
+        var policy = Policy()
+        policy.restrictOthers = true
+        try policy.add(Rule("local.Control", .allow))
+        XCTAssertNil(ConfigurationCheck.assessment(Data(), policy: policy).addition)
+    }
+}

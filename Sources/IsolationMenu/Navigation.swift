@@ -37,8 +37,9 @@ struct RuleDraft: Identifiable {
 }
 
 struct FileReview: Equatable {
-    let result: ConfigurationCheck
+    let report: ConfigurationReview
     let time: Date
+    var result: ConfigurationCheck { report.result }
 }
 
 extension DesktopModel {

@@ -105,6 +105,9 @@ final class InteractionTests: XCTestCase {
         await model.checkConfiguration(file)
         XCTAssertEqual(model.review?.result, .missingRule)
         XCTAssertTrue(model.reviewNeedsAttention)
+        XCTAssertEqual(model.review?.report.addition?.placement, .existingTable)
+        XCTAssertEqual(model.review?.report.addition?.snippet, "\"local.Test\" = \"deny\"\n")
+        XCTAssertEqual(model.reviewLabel, "缺少拒绝项")
         let text = model.journalText(for: nil)
         for value in [file.path, "SUPER_PRIVATE", Policy.exampleID, "local.Test"] {
             XCTAssertFalse(text.contains(value))

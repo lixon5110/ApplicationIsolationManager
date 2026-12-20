@@ -310,15 +310,15 @@ final class DesktopModel: ObservableObject {
             checkingFile = false
         }
         let result = await Task.detached(priority: .userInitiated) {
-            ConfigurationCheck.read(url, policy: expected)
+            ConfigurationCheck.review(url, policy: expected)
         }.value
         guard revision == reviewRevision else { return }
         recordReview(result)
     }
 
-    func recordReview(_ result: ConfigurationCheck) {
-        review = FileReview(result: result, time: now())
-        journal.append(result == .matches ? .fileMatched : .fileMismatch, at: now())
+    func recordReview(_ report: ConfigurationReview) {
+        review = FileReview(report: report, time: now())
+        journal.append(report.result == .matches ? .fileMatched : .fileMismatch, at: now())
     }
 }
 
@@ -357,10 +357,20 @@ extension DesktopModel {
 
     func copyPolicy() {
         guard !damagedPreferences, let text = try? policy.fragment() else { return }
+        copyText(text, notice: "已复制完整规则片段，尚未写入外部配置。")
+    }
+
+    func copyAddition() {
+        guard !damagedPreferences, let addition = review?.report.addition else { return }
+        let place = addition.placement == .endOfFile ? "文件末尾" : "已有的应用规则表内"
+        copyText(addition.snippet, notice: "已复制缺失项，请粘贴到" + place + "。")
+    }
+
+    private func copyText(_ text: String, notice message: String) {
         let pasteboard = NSPasteboard.general
         pasteboard.clearContents()
         if pasteboard.setString(text, forType: .string) {
-            notice = "已复制规则片段，尚未写入外部配置。"
+            notice = message
         } else {
             notice = "复制失败，请尝试导出文件。"
             journal.append(.clipboardFailed, at: now())
