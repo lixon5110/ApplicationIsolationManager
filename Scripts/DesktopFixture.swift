@@ -66,6 +66,11 @@ final class DesktopFixture: NSObject, NSApplicationDelegate {
         model.refresh()
         try await Task.sleep(for: .milliseconds(350))
         try record(popover, "native-alert")
+        guard let reminder = shell.alerts?.panel, reminder.isVisible,
+              reminder.title == (english ? "Skydive, leave WeChat alone" : "Skydive，请勿操作微信"),
+              reminder.styleMask.contains(.nonactivatingPanel) else { throw CocoaError(.executableLoad) }
+        try record(reminder, "native-reminder")
+        model.weChatGuard.dismiss()
         _ = model.addRule("local.example.Skydive", role: .observer)
         model.select(Policy.exampleID)
         shell.show(.rules)
@@ -90,6 +95,7 @@ final class DesktopFixture: NSObject, NSApplicationDelegate {
         try await capture(window, "native-log")
         shell.show(.preferences)
         try await capture(window, "native-general")
+        guard shell.alerts?.panel == nil else { throw CocoaError(.executableLoad) }
         shell.show(.rules)
         model.query = "no-such-application"
         try await capture(window, "native-empty")

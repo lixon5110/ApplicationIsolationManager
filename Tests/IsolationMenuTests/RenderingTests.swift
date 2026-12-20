@@ -99,6 +99,11 @@ final class RenderingTests: XCTestCase {
         incoming.remove(Policy.exampleID)
         let plan = RuleRestore(current: model.policy, proposed: RuleBackup(incoming))
         try await render(RestoreSheet(model: model, plan: plan), name: "restore")
+        let guardModel = GuardModel(settings: settings, canQuit: true, request: { _, _ in false })
+        let alternate = DesktopModel(preferences: settings, readApps: { [] }, guardController: guardModel)
+        alternate.page = .preferences
+        try await render(ManagerView(model: alternate, version: version), size: ManagerView.initialSize,
+                         name: "guard-auto", manager: alternate)
         model.clearReview()
         try await render(RuleSheet(model: model, draft: RuleDraft()), name: "editor")
         try await render(RuleSheet(model: model, draft: RuleDraft(candidate: Policy.exampleID)),
