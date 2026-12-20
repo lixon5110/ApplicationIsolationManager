@@ -16,7 +16,7 @@ for name in "IsolationMenu" "AIM Target" "AIM Control"; do
     codesign --verify --strict "$app"
     codesign --display --entitlements - "$app" | python3 -c '
 import plistlib, sys
-actual = plistlib.load(sys.stdin.buffer) if sys.stdin.seekable() else plistlib.loads(sys.stdin.buffer.read())
+actual = plistlib.loads(sys.stdin.buffer.read())
 expected = {"com.apple.security.app-sandbox": True}
 if sys.argv[1] == "IsolationMenu":
     expected["com.apple.security.files.user-selected.read-write"] = True

@@ -32,7 +32,7 @@ bundle_app() {
     codesign --force --options runtime --sign "$identity" \
         --entitlements "Resources/$profile.entitlements" "$app"
     codesign --verify --strict --verbose=2 "$app"
-    lipo -verify_arch arm64 "$app/Contents/MacOS/$exe"
+    lipo "$app/Contents/MacOS/$exe" -verify_arch arm64
     [[ "$(plutil -extract CFBundleIdentifier raw "$plist")" == "$bid" ]]
     [[ "$(plutil -extract CFBundleExecutable raw "$plist")" == "$exe" ]]
 }
