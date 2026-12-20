@@ -15,12 +15,14 @@ final class DesktopModel: ObservableObject {
     @Published private(set) var choices: [String] = []
     @Published var notice: String?
 
+    private let preferences: UserDefaults
     private let storageKey = "application-isolation.policy.v1"
     private var observation: NSKeyValueObservation?
     private var subscriptions = Set<AnyCancellable>()
 
-    init() {
-        if let stored = UserDefaults.standard.object(forKey: storageKey) {
+    init(preferences: UserDefaults = .standard) {
+        self.preferences = preferences
+        if let stored = preferences.object(forKey: storageKey) {
             if let data = stored as? Data, let restored = try? Policy(decoding: data) {
                 policy = restored
             } else {
@@ -84,8 +86,8 @@ final class DesktopModel: ObservableObject {
         guard !damagedPreferences || reset else { return }
         do {
             let data = try next.encoded()
-            UserDefaults.standard.set(data, forKey: storageKey)
-            guard UserDefaults.standard.data(forKey: storageKey) == data else {
+            preferences.set(data, forKey: storageKey)
+            guard preferences.data(forKey: storageKey) == data else {
                 throw CocoaError(.fileWriteUnknown)
             }
             policy = next

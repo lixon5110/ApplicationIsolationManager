@@ -13,7 +13,8 @@ products += [
 ]
 targets += [
     .executableTarget(name: "IsolationMenu", dependencies: ["IsolationCore"]),
-    .executableTarget(name: "AccessCanary")
+    .executableTarget(name: "AccessCanary"),
+    .testTarget(name: "IsolationMenuTests", dependencies: ["IsolationMenu", "IsolationCore"])
 ]
 #endif
 
