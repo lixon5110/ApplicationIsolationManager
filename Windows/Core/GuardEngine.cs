@@ -177,6 +177,10 @@ namespace Guard
 
             lastAttempt = clock;
             sent = null;
+            // An earlier warning about a different helper must not suppress the
+            // outcome of this newly authorized request. Repeated scans of the
+            // same held instance still do not request or warn a second time.
+            warned = false;
             pending = new QuitRequest(binding, chat!, controller);
             return Emit(GuardStatus.Verifying, started, request: pending);
         }

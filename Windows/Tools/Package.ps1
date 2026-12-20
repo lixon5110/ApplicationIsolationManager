@@ -133,9 +133,20 @@ function Test-GuardInstall {
         $tester = Join-Path $root 'Tests\bin\Guard.WindowsTests\Release\net48\Guard.WindowsTests.exe'
         & $tester --verify-installed (Join-Path $target 'SkydiveWeChatGuard.exe')
         if ($LASTEXITCODE -ne 0) { throw "Launch test failed for $Language." }
+        $portableOwner = $Language -eq 'zhCN'
+        $owner = if ($portableOwner) { Join-Path $Work 'Portable 免安装\SkydiveWeChatGuard' } else { $target }
+        $loginExe = Join-Path $owner 'SkydiveWeChatGuard.exe'
+        & $tester --prepare-login-test $loginExe
+        if ($LASTEXITCODE -ne 0 -or !(Test-Path -LiteralPath $login)) { throw 'Missing test login shortcut.' }
     } finally {
         if (Test-Path -LiteralPath $uninstaller -PathType Leaf) { Invoke-GuardSetup $uninstaller $quiet }
     }
+    if ($portableOwner) {
+        & $tester --finish-login-test $loginExe
+        if ($LASTEXITCODE -ne 0) { throw "Uninstall changed the portable copy's login shortcut." }
+        Write-Host 'Verified uninstall preserved a separate portable login item.'
+    } elseif (Test-Path -LiteralPath $login) { throw 'Uninstall left its own login shortcut.' }
+    else { Write-Host 'Verified uninstall cleaned up its own login item.' }
     foreach ($path in @($registration, $menu, $desktop, $login) + @($Expected.Keys | ForEach-Object {
         Join-Path $target $_
     })) {

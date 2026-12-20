@@ -83,6 +83,7 @@ internal sealed class TrayPanel : Window
     private readonly TextBlock policy = Small("");
     private readonly TextBlock mode = Small("");
     private readonly TextBlock time = Small("");
+    private readonly TextBlock maskNotice = Small("", "Warn");
     private readonly PresenceRow chat = new(true);
     private readonly PresenceRow controller = new(false);
     private readonly Button privacy;
@@ -101,7 +102,7 @@ internal sealed class TrayPanel : Window
         var settings = Symbol("settings", T("偏好设置", "Settings"), () => Go(3)).Id("Settings");
         var top = Row(Inline(new Image { Source = Logo(48), Width = 21, Height = 21 }.Space(right: 9),
             Text(Title, 13, "Ink", true)), Inline(privacy, settings));
-        var panel = Stack(top, headline.Space(8), detail.Space(5, 14),
+        var panel = Stack(top, maskNotice.Space(5), headline.Space(8), detail.Space(5, 14),
             Surface(Stack(chat, Divider(15), controller)),
             Jump("home", T("同时运行时", "On overlap"), mode, 0).Space(8),
             Jump("rules", T("访问规则", "Access rules"), policy, 1),
@@ -135,12 +136,14 @@ internal sealed class TrayPanel : Window
 
     private void ToggleMask()
     {
-        if (!model.Save(model.Options with { Mask = !model.Options.Mask })) Go(3);
+        if (!model.Save(model.Options with { Mask = !model.Options.Mask }) && !model.MaskSessionOnly) Go(3);
     }
 
     public void Update()
     {
         var mask = model.Options.Mask;
+        maskNotice.Text = Words.TemporaryMask;
+        maskNotice.Visibility = model.MaskSessionOnly ? Visibility.Visible : Visibility.Collapsed;
         headline.Text = Words.Summary(model, mask);
         AutomationProperties.SetLiveSetting(headline, AutomationLiveSetting.Polite);
         Tint(headline, model.Snapshot.Overlap || model.HasWarning || model.Damaged ? "Warn" : "Ink");

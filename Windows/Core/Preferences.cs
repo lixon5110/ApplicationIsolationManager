@@ -131,8 +131,17 @@ public static class LocalFiles
         if ((flags & (FileAttributes.Directory | FileAttributes.Device | FileAttributes.ReparsePoint)) != 0)
             throw new InvalidDataException();
         using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read);
-        if (!stream.CanSeek || stream.Length > limit) throw new InvalidDataException();
-        byte[] data = new byte[(int)stream.Length];
+        return Read(stream, limit);
+    }
+
+    // Read from the already validated handle. Ownership stays with the caller.
+    public static byte[] Read(FileStream stream, int limit)
+    {
+        if (limit <= 0 || limit > PreferenceCodec.Limit) throw new ArgumentOutOfRangeException(nameof(limit));
+        if (!stream.CanRead || !stream.CanSeek || stream.Position != 0) throw new InvalidDataException();
+        long length = stream.Length;
+        if (length > limit) throw new InvalidDataException();
+        byte[] data = new byte[(int)length];
         int read = 0;
         while (read < data.Length)
         {

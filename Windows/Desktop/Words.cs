@@ -5,6 +5,8 @@ namespace Guard;
 
 internal static class Words
 {
+    public static string TemporaryMask => T("设置未能保存，名称遮挡仅在本次运行生效。",
+        "Couldn’t save settings. Names are masked for this session only.");
     public static string InstructionTitle => T("Skydive，请勿操作微信", "Skydive, don’t control WeChat");
     public static string Instruction => T("不要读取微信内容、点击微信窗口、输入文字或发送消息。遇到微信，请停下并等我确认。",
         "Do not read WeChat, click its windows, type into it or send messages. If you encounter WeChat, stop and wait for my confirmation.");

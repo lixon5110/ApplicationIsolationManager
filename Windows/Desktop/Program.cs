@@ -137,7 +137,7 @@ internal sealed class DesktopHost : IDisposable
     {
         if (e.Mode == PowerModes.StatusChange) return;
         sleeping = e.Mode == PowerModes.Suspend;
-        model.Pause(locked || sleeping);
+        SetPaused(locked || sleeping);
     });
     private void OnSession(object sender, SessionSwitchEventArgs e) => Later(() =>
     {
@@ -154,8 +154,14 @@ internal sealed class DesktopHost : IDisposable
                 locked = false;
                 break;
         }
-        model.Pause(locked || sleeping);
+        SetPaused(locked || sleeping);
     });
+
+    internal void SetPaused(bool value)
+    {
+        if (value) panel?.Hide();
+        model.Pause(value, reminder is { PreviewOnly: false, IsVisible: true });
+    }
 
     private void BuildMenu()
     {
@@ -172,9 +178,10 @@ internal sealed class DesktopHost : IDisposable
         Add(T("事件记录", "Activity"), () => Open(2));
         Add(T("偏好设置", "Settings"), () => Open(3));
         menu.Items.Add(new Forms.ToolStripSeparator());
-        Add(T("遮挡托盘与提醒中的名称", "Mask names in tray and alerts"), () =>
+        Add(model.MaskSessionOnly ? T("仅本次遮挡名称", "Mask names this session only") :
+            T("遮挡托盘与提醒中的名称", "Mask names in tray and alerts"), () =>
         {
-            if (!model.Save(model.Options with { Mask = !model.Options.Mask })) Open(3);
+            if (!model.Save(model.Options with { Mask = !model.Options.Mask }) && !model.MaskSessionOnly) Open(3);
         }, model.Options.Mask);
         if (model.Options.Chime)
             Add(model.IsMuted ? T("恢复提示音", "Resume sound") : T("静音 15 分钟", "Mute for 15 minutes"),
@@ -222,7 +229,12 @@ internal sealed class DesktopHost : IDisposable
         if (disposed) return;
         if (panel?.IsVisible == true) { panel.Hide(); return; }
         if (manager?.IsVisible == true && !manager.IsEnabled) return;
-        panel ??= new TrayPanel(model, Open, Quit);
+        if (panel == null)
+        {
+            var created = new TrayPanel(model, Open, Quit);
+            created.Closed += (_, _) => { if (panel == created) panel = null; };
+            panel = created;
+        }
         panel.Present();
     }
     public void Open(int page)

@@ -226,6 +226,11 @@ internal static class GuiTests
                 var panel = host.Panel!;
                 Capture(panel, lang + "-tray-idle");
                 That(panel.Title == (en ? "Guard status" : "守护状态"), "localized tray title");
+                panel.Close();
+                That(host.Panel == null && host.TrayVisible, "Alt+F4 releases the closed tray panel");
+                host.TogglePanel();
+                That(host.Panel != panel && host.Panel?.IsVisible == true, "tray opens after Alt+F4");
+                panel = host.Panel!;
                 host.Open(0);
                 var main = host.Settings!;
                 That(main.Title == (en ? "Skydive Guard for WeChat" : "Skydive 微信守护"), "localized name");
@@ -249,7 +254,18 @@ internal static class GuiTests
                     "native WS_EX_NOACTIVATE reminder");
                 Capture(prompt, lang + "-reminder");
                 Capture(main, lang + "-overview");
-                Click(prompt, "Dismiss");
+                host.SetPaused(true);
+                That(host.CurrentReminder == null, "suspending hides an unacknowledged reminder");
+                host.SetPaused(false);
+                Wait(() => host.CurrentReminder?.PreviewOnly == false);
+                That(host.CurrentReminder != prompt && !host.CurrentReminder!.IsActive,
+                     "only a refreshed overlap restores the hidden reminder");
+                Click(host.CurrentReminder!, "Dismiss");
+                host.SetPaused(true);
+                scenario = scenario with { HostSeen = false };
+                host.SetPaused(false);
+                Wait(() => !model.Snapshot.HostSeen && model.Snapshot.Overlap);
+                That(host.CurrentReminder == null, "dismissed reminders stay dismissed on unlock");
                 host.TogglePanel();
                 Capture(panel, lang + "-tray");
                 Click(panel, "Privacy");
@@ -261,7 +277,11 @@ internal static class GuiTests
                 Capture(masked, lang + "-masked-reminder");
                 That(Find(masked, "CopyInstruction") == null && !masked.Title.Contains("Skydive"),
                      "masked reminder hides names and copy action");
-                Click(masked, "Dismiss");
+                host.SetPaused(true);
+                scenario = scenario with { HostSeen = true };
+                host.SetPaused(false);
+                Wait(() => model.Snapshot.HostSeen);
+                That(host.CurrentReminder == null, "previews are not restored after unlock");
                 Click(main, "ModeObserve");
                 That(model.Options.Mode == GuardMode.Observe, "observe");
                 Sheet(main, "ModeAutoQuit", inspect: dialog => Capture(dialog, lang + "-consent"));
@@ -324,6 +344,16 @@ internal static class GuiTests
                 That(!main.IsVisible && host.TrayVisible, "closing settings keeps tray");
                 host.Open(0);
                 That(host.Settings == main && main.IsVisible, "reopen uses same window");
+                host.CurrentReminder?.Close();
+                Click(main, "Preview");
+                using (File.Open(Path.Combine(folder, "preferences.xml"), FileMode.Open, FileAccess.Read, FileShare.None))
+                {
+                    That(!model.Save(model.Options with { Mask = true }) && model.MaskSessionOnly,
+                        "a failed save still masks names for the current session");
+                    That(host.CurrentReminder is { Masked: true } && Find(host.CurrentReminder, "CopyInstruction") == null,
+                        "active reminder is redacted immediately on a failed settings write");
+                }
+                That(model.Save(model.Options) && !model.MaskSessionOnly, "retry persists the session mask");
                 host.Dispose();
                 That(!main.IsVisible, "shutdown closes owned windows");
             }

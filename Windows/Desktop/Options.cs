@@ -19,6 +19,7 @@ internal sealed partial class ManagerWindow
         var p = model.Options;
         var start = startup.State();
         var root = Stack(Text(T("偏好设置", "Settings"), 24, "Ink", true));
+        if (model.MaskSessionOnly) root.Children.Add(Small(Words.TemporaryMask, "Warn").Space(10));
         if (model.Damaged)
         {
             var repair = Btn(T("重置", "Reset"), () =>
@@ -135,9 +136,11 @@ internal sealed partial class ManagerWindow
         try
         {
             if (select.ShowDialog(this) != true) return;
-            if (!Names.IsLocalPath(select.FileName)) throw new InvalidDataException();
             var prior = model.Options;
-            var next = PreferenceCodec.Decode(LocalFiles.Read(select.FileName), true);
+            Preferences next;
+            using (var input = LocalDocument.Open(select.FileName, ".xml", PreferenceCodec.Limit)
+                ?? throw new InvalidDataException())
+                next = PreferenceCodec.Decode(LocalFiles.Read(input, PreferenceCodec.Limit), true);
             var removed = prior.Rules.Except(next.Rules).ToArray();
             var added = next.Rules.Except(prior.Rules).ToArray();
             if (removed.Length == 0 && added.Length == 0 && prior.Strict == next.Strict)

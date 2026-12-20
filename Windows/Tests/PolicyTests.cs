@@ -124,6 +124,10 @@ internal static class PolicyTests
                    strict.Findings.All(f => f.Status == RuleStatus.Match) &&
                    !strict.Findings.Any(f => f.Rule.Publisher == Desktop.Publisher),
             "Strict mode flags an extra allow without returning unrelated records");
+        var contradictory = WindowsPolicy.Review(new[] { Store, Editor, Desktop }, true, Encoding.UTF8.GetBytes(mixed));
+        Check.That(contradictory.ExtraAllows == 0 && !contradictory.Matches &&
+                   contradictory.Findings.Last().Status == RuleStatus.Opposite,
+            "An opposite decision is not also an additional allow entry");
         Check.That(Review(mixed, Store, Editor).DefaultMismatch &&
                    WindowsPolicy.Review(new[] { Store, Editor }, true, Encoding.UTF8.GetBytes(tagged)).DefaultMismatch,
             "An unexpected or missing global default is reported independently");

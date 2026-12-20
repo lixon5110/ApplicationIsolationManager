@@ -167,7 +167,8 @@ public static class WindowsPolicy
             var actual = ReadWindows(windows);
             var approvals = ReadApprovals(windows);
             var findings = expected.Select(rule => Compare(rule, actual, approvals)).ToArray();
-            int extra = strict ? actual.Count(a => !a.Deny && !expected.Any(e => !e.Deny && a.SameTarget(e))) : 0;
+            // A contrary decision is already shown on its own row.
+            int extra = strict ? actual.Count(a => !a.Deny && !expected.Any(a.SameTarget)) : 0;
             bool matches = defaultDeny == strict && extra == 0 && findings.All(f => f.Status == RuleStatus.Match);
             return new PolicyReview(matches ? ReviewStatus.Match : ReviewStatus.Differences,
                 defaultDeny != strict, extra, findings);

@@ -286,6 +286,7 @@ internal sealed partial class ManagerWindow : Window
     {
         if (model.Save(next)) return true;
         RefreshPage();
+        if (model.MaskSessionOnly && next == model.Options) { Notify(Words.TemporaryMask, true); return false; }
         Notify(model.Damaged ? T("设置损坏，请先在偏好设置中重置。", "Reset damaged preferences in Settings first.")
             : T("未能保存。请检查本地文件权限。若关闭了自动退出，请在下次启动时重新确认。",
                 "Save failed. Check file permissions. Verify your Auto Quit choice again at the next launch."), true);

@@ -47,6 +47,19 @@ internal static class LaunchTests
     public static bool Hosted => Environment.GetEnvironmentVariable("GITHUB_ACTIONS") == "true" &&
         Environment.GetEnvironmentVariable("RUNNER_ENVIRONMENT") == "github-hosted";
 
+    // Used immediately before and after uninstall on an empty hosted profile.
+    // One run binds the installed copy, the other binds the portable copy.
+    public static void VerifyLoginFixture(string path, bool create)
+    {
+        var temp = Path.GetFullPath(Environment.GetEnvironmentVariable("RUNNER_TEMP")!).TrimEnd('\\') + @"\Guard-";
+        if (!Hosted || !Path.GetFullPath(path).StartsWith(temp, StringComparison.OrdinalIgnoreCase) ||
+            Path.GetFileName(path) != "SkydiveWeChatGuard.exe" || !File.Exists(path))
+            throw new InvalidOperationException("Expected the disposable guard fixture");
+        var shortcut = new LoginShortcut(path);
+        That(shortcut.State() == (create ? StartupState.Off : StartupState.On), "expected fixture ownership");
+        That(shortcut.Set(create), "toggle only the test copy's sign-in shortcut");
+    }
+
     public static void Run(string path)
     {
         if (!Hosted || Path.GetFileName(path) != "SkydiveWeChatGuard.exe" || !Path.IsPathRooted(path))

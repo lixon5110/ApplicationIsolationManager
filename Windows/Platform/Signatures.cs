@@ -4,7 +4,6 @@ using System.IO;
 using System.Runtime.InteropServices;
 using System.Security.Cryptography;
 using System.Security.Cryptography.X509Certificates;
-using Microsoft.Win32.SafeHandles;
 
 namespace Guard;
 
@@ -14,32 +13,13 @@ namespace Guard;
 /// </summary>
 internal static class Signatures
 {
-    // Hold a read-only handle without sharing writes or deletion during the check.
-    // Exclude mapped network drives, device paths, link targets and cloud placeholders.
-    internal static FileStream? Open(string path)
-    {
-        if (!Names.IsLocalPath(path) || !path.EndsWith(".exe", StringComparison.OrdinalIgnoreCase) ||
-            new DriveInfo(path.Substring(0, 3)).DriveType is not (DriveType.Fixed or DriveType.Removable))
-            return null;
-        for (int i = 3; i <= path.Length; i++)
-        {
-            if (i < path.Length && path[i] != '\\') continue;
-            var attributes = File.GetAttributes(path.Substring(0, i));
-            if ((attributes & (FileAttributes.ReparsePoint | FileAttributes.Offline | FileAttributes.Device)) != 0)
-                return null;
-        }
-        return new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read, 65536, FileOptions.SequentialScan);
-    }
+    internal static FileStream? Open(string path) => LocalDocument.Open(path, ".exe", long.MaxValue);
 
     internal static bool IsCurrent(FileStream file, long startedUtcTicks)
     {
         // Reject an executable that appears to have been replaced or updated
         // after this process started. A remembered path alone is insufficient.
-        var name = new char[32768];
-        uint length = GetFinalPathNameByHandleW(file.SafeFileHandle, name, name.Length, 0);
-        if (length == 0 || length >= name.Length ||
-            !string.Equals(new string(name, 0, (int)length), @"\\?\" + file.Name, StringComparison.OrdinalIgnoreCase))
-            return false;
+        if (!LocalDocument.MatchesPath(file.SafeFileHandle, file.Name)) return false;
         long created = File.GetCreationTimeUtc(file.Name).Ticks;
         long modified = File.GetLastWriteTimeUtc(file.Name).Ticks;
         // File.Get*TimeUtc can return the FILETIME epoch for a missing path.
@@ -200,9 +180,6 @@ internal static class Signatures
     [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
     [DllImport("wintrust.dll", ExactSpelling = true)]
     private static extern IntPtr WTHelperGetProvCertFromChain(IntPtr signer, uint index);
-
-    [DllImport("kernel32.dll", ExactSpelling = true, CharSet = CharSet.Unicode)]
-    private static extern uint GetFinalPathNameByHandleW(SafeFileHandle file, [Out] char[] path, int capacity, uint flags);
 
     [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
     [DllImport("version.dll", ExactSpelling = true, CharSet = CharSet.Unicode)]

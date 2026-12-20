@@ -18,6 +18,12 @@ internal static class WindowsTests
                 Check.Group("Installed binary launch", () => LaunchTests.Run(args[1]));
                 return 0;
             }
+            if (args.Length == 2 && (args[0] == "--prepare-login-test" || args[0] == "--finish-login-test") &&
+                LaunchTests.Hosted)
+            {
+                LaunchTests.VerifyLoginFixture(args[1], args[0] == "--prepare-login-test");
+                return 0;
+            }
             Console.WriteLine("Windows {0}, CLR {1}, process {2} bit", Environment.OSVersion,
                 Environment.Version, IntPtr.Size * 8);
             WindowsAppsTests.Run();

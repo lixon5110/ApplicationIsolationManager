@@ -292,6 +292,50 @@ internal static class SessionTests
              !session.CanUndo && !session.UndoRestore(), "editing policy discards stale undo");
     }
 
+    private static void DocumentBoundary(GuardSession session, string root, string config, byte[] bytes)
+    {
+        // Exercise remote and redirected cases without contacting a network,
+        // depending on a mapped drive or requiring symlink privileges.
+        That(LocalDocument.LocalDrive(DriveType.Fixed) && LocalDocument.LocalDrive(DriveType.Removable)
+             && !LocalDocument.LocalDrive(DriveType.Network) && !LocalDocument.LocalDrive(DriveType.Unknown),
+             "only known local disk types qualify");
+        That(LocalDocument.Regular(FileAttributes.Directory, true) &&
+             !LocalDocument.Regular(FileAttributes.Directory | FileAttributes.ReparsePoint, true) &&
+             !LocalDocument.Regular(FileAttributes.Directory | FileAttributes.Offline, true) &&
+             !LocalDocument.Regular(FileAttributes.Normal, true), "parent paths must be ordinary local directories");
+        That(!LocalDocument.Regular(FileAttributes.ReparsePoint, false) &&
+             !LocalDocument.Regular(FileAttributes.Device, false) && !LocalDocument.Regular(FileAttributes.Offline, false)
+             && !LocalDocument.Regular(FileAttributes.Directory, false), "unsafe file attributes rejected");
+
+        using (var file = LocalDocument.Open(config, ".toml", bytes.Length) ?? throw new InvalidDataException())
+        {
+            That(file.CanRead && !file.CanWrite && LocalDocument.MatchesPath(file.SafeFileHandle, file.Name)
+                 && !LocalDocument.MatchesPath(file.SafeFileHandle, file.Name + ".different"),
+                 "handle must resolve to the selected path");
+            Throws<IOException>(() => File.Open(config, FileMode.Open, FileAccess.Write, FileShare.ReadWrite).Dispose(),
+                "verified handle excludes concurrent writes");
+        }
+        using (var file = File.Open(config, FileMode.Open, FileAccess.Read, FileShare.None))
+        {
+            That(LocalFiles.Read(file, bytes.Length).SequenceEqual(bytes) && file.CanRead,
+                "bounded read uses the supplied handle, never reopens or closes it");
+            Throws<InvalidDataException>(() => LocalFiles.Read(file, bytes.Length), "no partial reads from a used handle");
+        }
+        using (var tooLarge = LocalDocument.Open(config, ".toml", bytes.Length - 1))
+            That(tooLarge == null, "oversized input rejected before watching or reading");
+        string backup = Path.Combine(root, "backup.xml");
+        File.WriteAllBytes(backup, PreferenceCodec.Encode(session.Options, true));
+        using (var file = LocalDocument.Open(backup, ".xml", PreferenceCodec.Limit) ?? throw new InvalidDataException())
+            That(PreferenceCodec.Decode(LocalFiles.Read(file, PreferenceCodec.Limit), true).Rules.SequenceEqual(session.Options.Rules),
+                 "backup import reads a verified XML handle");
+        string directory = Directory.CreateDirectory(Path.Combine(root, "folder.toml")).FullName;
+        foreach (var invalid in new[] { directory, backup, config + ":stream.toml" })
+        {
+            Finish(session.ReviewFile(invalid));
+            That(session.Phase == ReviewPhase.Failed && session.Review == null, "unsafe document cannot be reviewed");
+        }
+    }
+
     private static void ReviewAndInvalidate(string root)
     {
         using var session = Fixture(root);
@@ -303,6 +347,7 @@ internal static class SessionTests
         string other = Path.Combine(root, "other.toml");
         File.WriteAllBytes(config, bytes);
         File.WriteAllBytes(other, bytes);
+        DocumentBoundary(session, root, config, bytes);
         using (var readLock = File.Open(config, FileMode.Open, FileAccess.Read, FileShare.Read))
             Finish(session.ReviewFile(config));
         That(session.Phase == ReviewPhase.Ready && session.Review?.Matches == true && !session.Attention,

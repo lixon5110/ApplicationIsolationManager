@@ -58,13 +58,15 @@ internal sealed class GuardSession : IDisposable
     public GuardStatus Status { get; private set; } = GuardStatus.Unavailable;
     public bool FirstRun { get; }
     public bool Damaged { get; private set; }
+    public bool MaskSessionOnly { get; private set; }
     public bool IsMuted => muteUntil.HasValue && watch.Elapsed < muteUntil;
     public TimeSpan OverlapDuration => overlapStart.HasValue ? watch.Elapsed - overlapStart.Value : TimeSpan.Zero;
     public bool CanUndo => undo.HasValue;
     public IReadOnlyList<Entry> Entries => events;
     public ReviewPhase Phase { get; private set; }
     public PolicyReview? Review { get; private set; }
-    public bool HasWarning => Status is GuardStatus.Unavailable or GuardStatus.Unbound or GuardStatus.NoWindow
+    public bool HasWarning => NeedsAttention(Status);
+    private static bool NeedsAttention(GuardStatus status) => status is GuardStatus.Unavailable or GuardStatus.Unbound or GuardStatus.NoWindow
         or GuardStatus.Ambiguous or GuardStatus.Rejected or GuardStatus.Timeout or GuardStatus.Cooldown
         or GuardStatus.OtherController;
     public bool Attention => Snapshot.Overlap || HasWarning || Damaged ||
@@ -166,9 +168,11 @@ internal sealed class GuardSession : IDisposable
             if (next.Available && resumeWarning)
             {
                 resumeWarning = false;
-                if (next.Overlap && Options.Mode == GuardMode.AutoQuit && update.Status == GuardStatus.Rejected)
+                if (next.Overlap && (update.Status == GuardStatus.Reminder ||
+                    (Options.Mode == GuardMode.AutoQuit && NeedsAttention(update.Status))))
                     update = update with { ShowPrompt = true };
             }
+            if (update.Request != null) Dismiss?.Invoke();
             Apply(update, different);
             if (update.Request is QuitRequest action)
             {
@@ -229,13 +233,16 @@ internal sealed class GuardSession : IDisposable
 
     public void Preview() => Prompt?.Invoke(true);
 
-    public void Pause(bool pause)
+    public void Pause(bool pause, bool reminderVisible = false)
     {
         if (stopped || suspended == pause) return;
         suspended = pause;
         Interlocked.Increment(ref revision);
         if (pause)
         {
+            // Only restore a real reminder that the user had not yet dismissed,
+            // and only once a new scan has confirmed an applicable overlap.
+            resumeWarning |= reminderVisible;
             ExpireReview();
             Add(Event.Paused);
             Dismiss?.Invoke();
@@ -253,7 +260,12 @@ internal sealed class GuardSession : IDisposable
 
     public bool Save(Preferences next, bool reset = false)
     {
-        if (stopped || !next.Valid || (Damaged && !reset)) return false;
+        if (stopped || !next.Valid) return false;
+        if (Damaged && !reset)
+        {
+            ProtectNamesOnFailure(next);
+            return false;
+        }
         bool behavior = next.Mode != Options.Mode || next.Binding != Options.Binding;
         // Invalidate ongoing signature verification before saving a user's opt-out.
         if (behavior) Interlocked.Increment(ref revision);
@@ -261,6 +273,7 @@ internal sealed class GuardSession : IDisposable
         catch (Exception e) when (DataError(e))
         {
             Add(Event.SaveError);
+            ProtectNamesOnFailure(next);
             if (behavior && next.Mode != GuardMode.AutoQuit)
             {
                 // Opting out must still work for the rest of this session.
@@ -272,6 +285,7 @@ internal sealed class GuardSession : IDisposable
         }
         bool rules = next.Strict != Options.Strict || !next.Rules.SequenceEqual(Options.Rules);
         Options = next;
+        MaskSessionOnly = false;
         Theme.Language(next.Language);
         Damaged = false;
         if (!next.Chime) muteUntil = null;
@@ -295,6 +309,14 @@ internal sealed class GuardSession : IDisposable
             else if (timer.IsEnabled) Refresh();
         }
         return true;
+    }
+
+    private void ProtectNamesOnFailure(Preferences next)
+    {
+        if (Options.Mask || !next.Mask) return;
+        Options = Options with { Mask = true };
+        MaskSessionOnly = true;
+        Changed?.Invoke(Change.Options);
     }
 
     public bool Restore(Preferences backup)
@@ -344,13 +366,16 @@ internal sealed class GuardSession : IDisposable
         if (version != fileRevision || stopped) return;
         try
         {
-            if (!Names.IsLocalPath(path) || !string.Equals(Path.GetExtension(path), ".toml", StringComparison.OrdinalIgnoreCase))
-                throw new InvalidDataException();
+            // Verify the chosen local file before touching its directory with a
+            // watcher. Keep writes/deletes excluded from open through the read.
+            using var input = await Task.Run(() => LocalDocument.Open(path, ".toml", WindowsPolicy.MaxBytes));
+            if (version != fileRevision || stopped) return;
+            if (input == null) throw new InvalidDataException();
             void Invalidate() => dispatcher.BeginInvoke(new Action(() =>
             {
                 if (!stopped && version == fileRevision) ExpireReview();
             }));
-            var observer = new FileSystemWatcher(Path.GetDirectoryName(path)!, Path.GetFileName(path))
+            var observer = new FileSystemWatcher(Path.GetDirectoryName(input.Name)!, Path.GetFileName(input.Name))
             {
                 NotifyFilter = NotifyFilters.LastWrite | NotifyFilters.Size | NotifyFilters.FileName |
                                NotifyFilters.Attributes | NotifyFilters.Security
@@ -364,7 +389,7 @@ internal sealed class GuardSession : IDisposable
             observer.EnableRaisingEvents = true;
             var result = await Task.Run(() =>
             {
-                var bytes = LocalFiles.Read(path, WindowsPolicy.MaxBytes);
+                var bytes = LocalFiles.Read(input, WindowsPolicy.MaxBytes);
                 try { return WindowsPolicy.Review(policy.Rules, policy.Strict, bytes); }
                 finally { Array.Clear(bytes, 0, bytes.Length); }
             });

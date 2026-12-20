@@ -246,5 +246,19 @@ internal static class EngineTests
             { Path = @"C:\Apps\SkydiveHelper.exe", OriginalName = Helper.Name } };
         That(e.Step(both, AutoQuit, helperBinding, At(32)).Request?.Controller == Helper,
              "helper is eligible only after its own explicit selection");
+        foreach (bool accepted in new[] { false, true })
+        {
+            var early = new GuardEngine();
+            That(early.Step(Scan(Chat, Helper), AutoQuit, Pair, At(0)) ==
+                new GuardUpdate(OtherController, true, true, null), "helper arrives before main app");
+            var action = early.Step(both, AutoQuit, Pair, At(1)).Request!;
+            That(action.Controller == Sky, "later verified main controller selected once");
+            var result = early.Complete(action, accepted, At(2));
+            if (accepted) result = early.Step(both, AutoQuit, Pair, At(7));
+            That(result == new GuardUpdate(accepted ? Timeout : Rejected, true, false, null),
+                "earlier helper warning does not hide a failed request or timeout");
+            That(early.Step(both, AutoQuit, Pair, At(90)) == result with { ShowPrompt = false },
+                "this main instance is warned once without retry");
+        }
     }
 }

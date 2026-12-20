@@ -61,6 +61,8 @@ Get-StartApps | Where-Object { $_.Name -match 'WeChat|Weixin|微信' } | Select-
 
 The examples use fictional identities. Replace them with verified values. A match only describes the selected file. It cannot confirm that a client loaded a rule or that Skydive excludes WeChat. Checks require regular local files up to 1 MiB. Recheck after editing the file or rules, locking the session, sleep or ten minutes. File notifications can arrive late, so explicitly reselect the file after changes.
 
+“Last check matched” covers the listed Windows rules and the global default. Strict mode also flags additional Windows allows. The guard skips macOS rules. It only flags possible conflicts with saved approvals by AUMID or original filename. Review other rules and Always allow separately in the client, especially for renamed programs or missing original filenames.
+
 ## Local data and removal
 
 - Preferences live in `%LOCALAPPDATA%\SkydiveWeChatGuard\preferences.xml`. Auto Quit stores paths, signature information and SHA-256 hashes. Verification uses local trust and cached data. It cannot replace an online revocation check. The guard reads no chats or window contents. It has no network uploads, privileged services, drivers or input hooks.
