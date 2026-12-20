@@ -3,6 +3,8 @@
     <LangVersion>latest</LangVersion>
     <Nullable>enable</Nullable>
     <ImplicitUsings>disable</ImplicitUsings>
+    <PlatformTarget>AnyCPU</PlatformTarget>
+    <Prefer32Bit>false</Prefer32Bit>
     <Version>0.4.0</Version>
     <Product>Skydive Guard for WeChat</Product>
     <Authors>Skydive Guard for WeChat contributors</Authors>

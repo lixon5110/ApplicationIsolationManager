@@ -38,6 +38,7 @@ internal sealed class GuardSession : IDisposable
     private bool busy;
     private bool rescan;
     private bool resumeWarning;
+    private bool firstScan = true;
     private volatile bool stopped;
     private volatile bool suspended;
     private int revision;
@@ -147,6 +148,8 @@ internal sealed class GuardSession : IDisposable
             bool different = Snapshot.Available != next.Available || Snapshot.HostSeen != next.HostSeen ||
                 !Snapshot.Chats.SequenceEqual(next.Chats) || !Snapshot.Controllers.SequenceEqual(next.Controllers);
             Snapshot = next;
+            if (firstScan && !next.Available) Add(Event.ScanError);
+            firstScan = false;
             if (update.OverlapStarted)
             {
                 overlapStart = watch.Elapsed;
@@ -335,9 +338,10 @@ internal sealed class GuardSession : IDisposable
     {
         if (stopped || suspended || Options.Rules.Length == 0) return;
         ClearReview(ReviewPhase.Checking);
-        Changed?.Invoke(Change.File);
         int version = fileRevision;
         var policy = Options;
+        Changed?.Invoke(Change.File);
+        if (version != fileRevision || stopped) return;
         try
         {
             if (!Names.IsLocalPath(path) || !string.Equals(Path.GetExtension(path), ".toml", StringComparison.OrdinalIgnoreCase))
