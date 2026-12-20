@@ -162,6 +162,9 @@ final class MenuTests: XCTestCase {
         XCTAssertTrue(menu.panel.isShown)
         XCTAssertEqual(menu.panel.contentSize.width, QuickPanel.width, accuracy: 2)
         let initialHeight = menu.panel.contentSize.height
+        if let window = menu.panel.contentViewController?.view.window {
+            try captureTestWindow(window, name: "live")
+        }
         desktop.apps += [
             AppInfo(bundleID: Policy.exampleID, name: "微信", isActive: true),
             AppInfo(bundleID: "local.agent", name: "SkydiveHelper"),
@@ -172,12 +175,34 @@ final class MenuTests: XCTestCase {
         XCTAssertTrue(button.title.contains("前台共存"))
         XCTAssertGreaterThan(menu.panel.contentSize.height, initialHeight)
         XCTAssertEqual(app.activationPolicy(), .accessory)
+        if let window = menu.panel.contentViewController?.view.window {
+            try captureTestWindow(window, name: "live-conflict")
+        }
         menu.show(.preferences)
         let window = try XCTUnwrap(menu.managerWindow)
         XCTAssertFalse(menu.panel.isShown)
         XCTAssertTrue(window.isVisible)
         XCTAssertEqual(model.page, .preferences)
         XCTAssertFalse(window.styleMask.contains(.miniaturizable))
+        XCTAssertEqual(window.toolbar?.selectedItemIdentifier?.rawValue, ManagerPage.preferences.rawValue)
+        let commands = menu.applicationMenu()
+        let navigation = try XCTUnwrap(commands.item(withTitle: "显示")?.submenu)
+        XCTAssertEqual(navigation.items.prefix(4).map(\.keyEquivalent), ["1", "2", "3", "4"])
+        navigation.performActionForItem(at: 0)
+        XCTAssertEqual(model.page, .rules)
+        XCTAssertEqual(window.toolbar?.selectedItemIdentifier?.rawValue, ManagerPage.rules.rawValue)
+        model.beginAdding()
+        try await Task.sleep(for: .milliseconds(400))
+        let sheet = try XCTUnwrap(window.attachedSheet)
+        try captureTestWindow(sheet, name: "live-editor")
+        menu.show(.journal)
+        XCTAssertEqual(model.page, .rules)
+        XCTAssertNotNil(model.draft)
+        model.draft = nil
+        try await Task.sleep(for: .milliseconds(400))
+        XCTAssertNil(window.attachedSheet)
+        navigation.performActionForItem(at: 1)
+        XCTAssertEqual(model.page, .export)
         XCTAssertEqual(app.activationPolicy(), .accessory)
         window.close()
         XCTAssertFalse(window.isVisible)

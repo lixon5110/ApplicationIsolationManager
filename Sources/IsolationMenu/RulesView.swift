@@ -55,7 +55,7 @@ struct RulesView: View {
                 }
                 .padding(.horizontal, 12).padding(.vertical, 4)
             }
-            .frame(minWidth: 200, idealWidth: 232, maxWidth: 304)
+            .frame(minWidth: 196, idealWidth: 224, maxWidth: 240)
             .onChange(of: model.findRevision) { _, _ in searchFocused = true }
             .onChange(of: model.filteredRules, initial: true) { _, items in
                 if !items.contains(where: { $0.id == model.selectedID }) {
@@ -155,18 +155,32 @@ private struct RuleInspector: View {
                         .keyboardShortcut("e", modifiers: .command)
                 }
                 Divider()
-                LabeledContent("运行状态") { Text(activity) }
-                LabeledContent("本地规则") {
-                    Label(rule.role.label, systemImage: rule.role.symbol)
-                }
-                VStack(alignment: .leading, spacing: 8) {
-                    LabeledContent("应用标识符") {
-                        Text(model.confirmedIDs.contains(rule.id) ? "与所选应用一致" :
-                             (rule.id == Policy.exampleID ? "示例，待核对" : "未核对"))
+                HStack {
+                    Text("运行状态")
+                    Spacer()
+                    if model.choices.contains(rule.id) {
+                        Circle().fill(Ink.running).frame(width: 6, height: 6).accessibilityHidden(true)
                     }
-                    Button(rule.id == Policy.exampleID ? "选择本机微信…" : "从应用包核对…") {
+                    Text(activity).foregroundStyle(.secondary)
+                }
+                HStack {
+                    Text("本地规则")
+                    Spacer()
+                    Label(rule.role.label, systemImage: rule.role.symbol)
+                        .foregroundStyle(.secondary)
+                }
+                HStack(spacing: 8) {
+                    Text("应用标识符")
+                    Spacer()
+                    if model.confirmedIDs.contains(rule.id) {
+                        Text("与所选应用一致").foregroundStyle(.secondary)
+                    } else if rule.id == Policy.exampleID {
+                        Text("待核对").foregroundStyle(Ink.warning)
+                    }
+                    Button(model.confirmedIDs.contains(rule.id) ? "重新核对…" :
+                           (rule.id == Policy.exampleID ? "选择本机微信…" : "选择应用…")) {
                         model.compareInstalledApp(with: rule)
-                    }.buttonStyle(.link)
+                    }.modifier(SecondaryAction())
                 }
                 Divider()
                 if rule.role == .observer {

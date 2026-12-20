@@ -26,6 +26,7 @@ final class RenderingTests: XCTestCase {
         let policy = app.activationPolicy()
         defer { if policy != app.activationPolicy() { app.setActivationPolicy(policy) } }
         AppDelegate.useAccessoryPolicy()
+        if !app.isRunning { app.finishLaunching() }
         app.activate()
         let workspace = NSWorkspace.shared
         print("Runner display preferences: reduce transparency \(workspace.accessibilityDisplayShouldReduceTransparency), increased contrast \(workspace.accessibilityDisplayShouldIncreaseContrast), reduce motion \(workspace.accessibilityDisplayShouldReduceMotion)")
@@ -97,6 +98,7 @@ final class RenderingTests: XCTestCase {
                                       manager: DesktopModel? = nil) async throws {
         // Provide a deterministic underlay where the real app uses the system popover.
         let view = NSHostingView(rootView: content.background(Color(nsColor: .windowBackgroundColor))
+            .environment(\.appearsActive, true)
             .environment(\.colorScheme, dark ? .dark : .light))
         let expected = size ?? view.fittingSize
         if checkPanel {
@@ -117,6 +119,7 @@ final class RenderingTests: XCTestCase {
         NSApp.activate()
         window.makeKeyAndOrderFront(nil)
         try await Task.sleep(for: .milliseconds(200))
+        if name == "rules" { print("Fixture isKeyWindow \(window.isKeyWindow), active \(NSApp.isActive)") }
         view.layoutSubtreeIfNeeded()
         XCTAssertEqual(view.bounds.width, expected.width, accuracy: 1, name)
         XCTAssertEqual(view.bounds.height, expected.height, accuracy: 1, name)
@@ -130,21 +133,31 @@ final class RenderingTests: XCTestCase {
                 .appendingPathComponent("Artifacts/Views")
             try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
             try png.write(to: dir.appendingPathComponent(name + ".png"))
-            // AppKit cacheDisplay can omit live composition layers. Request an
-            // additional composited copy of this synthetic test window only,
-            // on ephemeral GitHub-hosted runners. Never capture the display.
-            if ProcessInfo.processInfo.environment["RUNNER_ENVIRONMENT"] == "github-hosted",
-               ["rules", "rules-dark", "panel", "panel-conflict", "panel-private", "preferences-dark",
-                "preferences", "export", "editor", "journal", "compact", "rules-solid"].contains(name),
-               window.windowNumber > 0, window.isVisible, window.contentView === view {
-                let url = dir.appendingPathComponent("window-" + name + ".png")
-                let capture = Process()
-                capture.executableURL = URL(fileURLWithPath: "/usr/sbin/screencapture")
-                capture.arguments = ["-x", "-o", "-l\(window.windowNumber)", url.path]
-                try capture.run()
-                capture.waitUntilExit()
-                print("Synthetic test window \(name) compositor status \(capture.terminationStatus)")
-            }
+            try captureTestWindow(window, name: name)
         }
     }
+}
+
+/// cacheDisplay omits some layers. Only target the current test process's own
+/// synthetic fixture windows, only on a disposable GitHub-hosted runner.
+/// No display capture and no changes to macOS privacy settings.
+@MainActor
+func captureTestWindow(_ window: NSWindow, name: String) throws {
+    guard ProcessInfo.processInfo.environment["GITHUB_ACTIONS"] == "true",
+          ProcessInfo.processInfo.environment["RUNNER_ENVIRONMENT"] == "github-hosted",
+          window.windowNumber > 0, window.isVisible, window.contentView != nil,
+          ["rules", "rules-dark", "panel", "panel-conflict", "panel-private", "preferences-dark",
+           "preferences", "export", "editor", "journal", "compact", "rules-solid",
+           "live", "live-conflict", "live-editor", "audit", "no-match"].contains(name) else { return }
+    let dir = URL(fileURLWithPath: #filePath)
+        .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+        .appendingPathComponent("Artifacts/Views")
+    try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+    let url = dir.appendingPathComponent("window-" + name + ".png")
+    let capture = Process()
+    capture.executableURL = URL(fileURLWithPath: "/usr/sbin/screencapture")
+    capture.arguments = ["-x", "-o", "-l\(window.windowNumber)", url.path]
+    try capture.run()
+    capture.waitUntilExit()
+    print("Synthetic test window \(name) compositor status \(capture.terminationStatus)")
 }
