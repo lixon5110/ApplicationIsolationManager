@@ -100,7 +100,7 @@ private struct RulesView: View {
             HStack {
                 TextField("精确 Bundle ID", text: $id)
                     .textFieldStyle(.roundedBorder)
-                    .onSubmit(add)
+                    .onSubmit { add() }
                     .autocorrectionDisabled()
                 Menu("从运行列表选取") {
                     ForEach(model.choices, id: \.self) { key in
@@ -108,7 +108,7 @@ private struct RulesView: View {
                     }
                 }
                 .fixedSize()
-                Button("添加", action: add)
+                Button("添加") { add() }
                     .disabled(id.isEmpty)
             }
 
@@ -159,7 +159,7 @@ private struct ExportView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             Toggle("严格模式，默认拒绝未列入允许名单的应用",
-                   isOn: Binding(get: { model.policy.restrictOthers }, set: model.setStrict))
+                   isOn: Binding(get: { model.policy.restrictOthers }, set: { model.setStrict($0) }))
             Text(model.policy.restrictOthers
                  ? "可能影响其他应用。允许例外仍须通过产品审批和管理员策略。"
                  : "仅导出精确拒绝项，保留其他应用原有的审批流程。")
@@ -204,7 +204,7 @@ private struct OptionsView: View {
             Section("登录与提示") {
                 Toggle("登录时自动启动", isOn: Binding(
                     get: { model.login == .enabled || model.login == .requiresApproval },
-                    set: model.setLogin
+                    set: { model.setLogin($0) }
                 ))
                 HStack {
                     Text(loginText).foregroundStyle(.secondary)
@@ -212,7 +212,7 @@ private struct OptionsView: View {
                     Button("登录项设置…") { SMAppService.openSystemSettingsLoginItems() }
                 }
                 Toggle("发现共存或目标切到前台时播放提示音", isOn: Binding(
-                    get: { model.policy.audibleAlert }, set: model.setSound
+                    get: { model.policy.audibleAlert }, set: { model.setSound($0) }
                 ))
                 .disabled(model.damagedPreferences)
             }
