@@ -347,6 +347,17 @@ internal static class GuiTests
                 main.Width = main.MinWidth;
                 main.Height = main.MinHeight;
                 Capture(main, lang + "-compact", 2.0);
+                var scroll = Below(main).OfType<ScrollViewer>().First(s => s.ScrollableHeight > 0);
+                var vertical = Below(scroll).OfType<ScrollBar>().First(s => s.IsVisible && s.Orientation == Orientation.Vertical);
+                var track = (Track)vertical.Template.FindName("PART_Track", vertical);
+                That(track.IsDirectionReversed && track.Thumb.ActualWidth >= 14 && track.Thumb.ActualHeight > 0,
+                    "compact view keeps a draggable scroll target");
+                scroll.ScrollToEnd();
+                Layout();
+                That(scroll.VerticalOffset > 0 && scroll.VerticalOffset == scroll.ScrollableHeight &&
+                     track.Value > 0, "compact view can reach the final control");
+                scroll.ScrollToTop();
+                Layout();
                 Theme.Palette(false, true);
                 Capture(main, lang + "-contrast");
                 Sheet(main, "ModeRemind");
