@@ -1,126 +1,170 @@
-import SwiftUI
 import AppKit
-import IsolationCore
+import Combine
+import SwiftUI
 
 @main
-struct IsolationMenu: App {
-    @StateObject private var model = DesktopModel()
-
-    var body: some Scene {
-        MenuBarExtra {
-            QuickPanel(model: model)
-        } label: {
-            Label(model.snapshot.state.title, systemImage: model.menuSymbol)
-        }
-        .menuBarExtraStyle(.window)
-
-        Window("应用隔离助手", id: "manager") {
-            ManagerView(model: model)
-        }
-        .defaultSize(width: 660, height: 554)
-        .defaultLaunchBehavior(.suppressed)
-        .restorationBehavior(.disabled)
+enum IsolationMenu {
+    @MainActor static func main() {
+        let app = NSApplication.shared
+        // LSUIElement keeps the packaged app out of the Dock before Swift runs.
+        // This also covers a developer launch directly from SwiftPM.
+        AppDelegate.useAccessoryPolicy()
+        let delegate = AppDelegate()
+        app.delegate = delegate
+        withExtendedLifetime(delegate) { app.run() }
     }
 }
 
-extension Snapshot.State {
-    var title: String {
-        switch self {
-        case .unavailable: "无法获取应用状态"
-        case .noMatch: "未发现匹配应用"
-        case .agentOnly: "发现控制端或宿主"
-        case .targetOnly: "目标应用正在运行"
-        case .coexistence: "目标与控制端可能同时运行"
-        case .targetInFront: "目标在前台，注意屏幕与输入"
+@MainActor
+final class AppDelegate: NSObject, NSApplicationDelegate {
+    private var controller: MenuController?
+
+    static func useAccessoryPolicy() {
+        if NSApp.activationPolicy() != .accessory {
+            NSApp.setActivationPolicy(.accessory)
         }
+    }
+
+    func applicationDidFinishLaunching(_ notification: Notification) {
+        Self.useAccessoryPolicy()
+        let controller = MenuController(model: DesktopModel())
+        self.controller = controller
+        if CommandLine.arguments.contains("--settings") { controller.show(.preferences) }
+    }
+
+    func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
+        // Useful on small displays if the menu extra has been pushed behind the notch.
+        controller?.show(.rules)
+        return false
+    }
+
+    func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { false }
+
+    func applicationWillTerminate(_ notification: Notification) {
+        controller?.stop()
     }
 }
 
-extension DesktopModel {
-    var menuSymbol: String {
-        if snapshot.conflict { return "exclamationmark.triangle.fill" }
-        if damagedPreferences || snapshot.unverifiedTargetCount > 0 ||
-            policy.identifiers(.deny).isEmpty || snapshot.state == .unavailable {
-            return "questionmark.diamond"
+/// AppKit owns the menu item and windows. Both surfaces share a single SwiftUI model.
+@MainActor
+final class MenuController: NSObject {
+    let model: DesktopModel
+    let item: NSStatusItem
+    let panel = NSPopover()
+    private(set) var managerWindow: NSWindow?
+    private var subscription: AnyCancellable?
+
+    init(model: DesktopModel) {
+        self.model = model
+        self.item = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
+        super.init()
+        if let button = item.button {
+            button.target = self
+            button.action = #selector(clicked(_:))
+            button.sendAction(on: [.leftMouseUp, .rightMouseUp])
+            button.imageScaling = .scaleProportionallyDown
+            button.font = NSFont.systemFont(ofSize: NSFont.smallSystemFontSize + 1, weight: .medium)
         }
-        return "macwindow.on.rectangle"
+        updateItem()
+        panel.behavior = .transient
+        panel.animates = !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
+        panel.contentViewController = NSHostingController(rootView: QuickPanel(model: model) {
+            [weak self] destination in self?.show(destination)
+        })
+        // Updating on the next run loop reads the new published values, not the old ones.
+        subscription = model.objectWillChange.receive(on: RunLoop.main).sink { [weak self] _ in
+            self?.updateItem()
+        }
     }
-}
 
-struct QuickPanel: View {
-    @ObservedObject var model: DesktopModel
-    @Environment(\.openWindow) private var openWindow
+    func updateItem() {
+        guard let button = item.button else { return }
+        let state = model.status
+        let description = "应用隔离助手，" + state.headline + "。仅监测，无法强制隔离。"
+        let icon = NSImage(systemSymbolName: state.symbol, accessibilityDescription: nil)
+        icon?.isTemplate = true
+        button.image = icon
+        button.imagePosition = model.showStatusText ? .imageLeading : .imageOnly
+        button.title = model.showStatusText ? " " + state.short : ""
+        button.toolTip = description
+        button.setAccessibilityLabel(description)
+    }
 
-    var body: some View {
-        let current = model.snapshot
-        VStack(alignment: .leading, spacing: 13) {
-            HStack {
-                Text("应用隔离助手").font(.headline)
-                Spacer()
-                Button { model.refresh() } label: {
-                    Image(systemName: "arrow.clockwise")
-                }
-                .buttonStyle(.plain)
-                .help("重新检查正在运行的应用")
-            }
-            Divider()
-            Label(current.state.title, systemImage: model.menuSymbol)
-                .font(.system(size: 15, weight: .semibold))
-                .foregroundStyle(current.conflict ? Color.orange : Color.primary)
-            Grid(alignment: .leading, horizontalSpacing: 16, verticalSpacing: 6) {
-                GridRow {
-                    Text("目标或疑似目标")
-                    Spacer()
-                    Text("\(current.targetCount)").monospacedDigit()
-                }
-                GridRow {
-                    Text("控制端候选")
-                    Spacer()
-                    Text("\(current.agentCount)").monospacedDigit()
-                }
-                GridRow {
-                    Text("可能的宿主")
-                    Spacer()
-                    Text("\(current.hostOnlyCount)").monospacedDigit()
-                }
-            }
-            .foregroundStyle(.secondary)
-
-            if model.damagedPreferences {
-                Label("本地配置损坏，暂用示例监测。请在规则页处理。", systemImage: "exclamationmark.circle")
-                    .foregroundStyle(.orange)
-            } else if model.policy.identifiers(.deny).isEmpty {
-                Text("没有明确拒绝的应用。").foregroundStyle(.orange)
-            }
-            if current.unverifiedTargetCount > 0 {
-                Text("有目标未匹配精确标识符，请核对微信版本和规则。")
-                    .foregroundStyle(.orange)
-            }
-            VStack(alignment: .leading, spacing: 5) {
-                Text("仅监测，无法强制隔离").bold()
-                Text(current.conflict
-                     ? "处理敏感内容前，先停止 Skydive 并确认已停止共享。当前版本可试一秒内按两次 Esc 停止动作。"
-                     : "进程状态无法确认录屏、辅助功能或输入权限。后台助手可能未显示。")
-                    .font(.callout)
-                    .foregroundStyle(.secondary)
-            }
-            .padding(12)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .background(.quaternary, in: RoundedRectangle(cornerRadius: 10))
-
-            HStack {
-                Button("规则与日志…") {
-                    NSApp.activate()
-                    openWindow(id: "manager")
-                }
-                .buttonStyle(.borderedProminent)
-                Spacer()
-                Button("退出助手") { NSApp.terminate(nil) }
-            }
+    @objc private func clicked(_ sender: NSStatusBarButton) {
+        let event = NSApp.currentEvent
+        if event?.type == .rightMouseUp || event?.modifierFlags.contains(.control) == true {
+            panel.performClose(nil)
+            let menu = shortcutMenu()
+            menu.popUp(positioning: nil, at: NSPoint(x: 0, y: -2), in: sender)
+        } else {
+            togglePanel()
         }
-        .fixedSize(horizontal: false, vertical: true)
-        .padding(18)
-        .frame(width: 352)
-        .onAppear { model.refresh() }
+    }
+
+    func togglePanel() {
+        if panel.isShown { panel.performClose(nil); return }
+        guard let button = item.button else { return }
+        model.refresh()
+        panel.show(relativeTo: button.bounds, of: button, preferredEdge: .minY)
+    }
+
+    func show(_ page: ManagerPage) {
+        panel.performClose(nil)
+        AppDelegate.useAccessoryPolicy()
+        model.page = page
+        model.notice = nil
+        model.refresh()
+        let window: NSWindow
+        if let existing = managerWindow {
+            window = existing
+        } else {
+            let hosting = NSHostingController(rootView: ManagerView(model: model))
+            window = NSWindow(contentViewController: hosting)
+            window.styleMask = [.titled, .closable, .resizable]
+            window.title = "应用隔离助手"
+            window.titlebarSeparatorStyle = .none
+            window.isReleasedWhenClosed = false
+            window.isRestorable = false
+            window.setContentSize(ManagerView.initialSize)
+            window.contentMinSize = ManagerView.minimumSize
+            window.center()
+            managerWindow = window
+        }
+        NSApp.activate()
+        window.makeKeyAndOrderFront(nil)
+    }
+
+    func shortcutMenu() -> NSMenu {
+        let menu = NSMenu()
+        func add(_ title: String, _ selector: Selector, enabled: Bool = true) {
+            let action = NSMenuItem(title: title, action: selector, keyEquivalent: "")
+            action.target = self
+            action.isEnabled = enabled
+            menu.addItem(action)
+        }
+        menu.autoenablesItems = false
+        add("应用名单…", #selector(rules))
+        add("事件日志…", #selector(logs))
+        add("偏好设置…", #selector(options))
+        menu.addItem(.separator())
+        add(model.maskNames ? "显示面板名称" : "遮挡面板名称", #selector(toggleMask))
+        add(model.showStatusText ? "菜单栏只显示图标" : "菜单栏显示简短状态", #selector(toggleText))
+        menu.addItem(.separator())
+        add("退出应用隔离助手", #selector(quit))
+        return menu
+    }
+
+    @objc private func rules() { show(.rules) }
+    @objc private func logs() { show(.journal) }
+    @objc private func options() { show(.preferences) }
+    @objc private func toggleMask() { model.setMaskNames(!model.maskNames) }
+    @objc private func toggleText() { model.setStatusText(!model.showStatusText) }
+    @objc private func quit() { NSApp.terminate(nil) }
+
+    func stop() {
+        subscription?.cancel()
+        panel.close()
+        managerWindow?.close()
+        NSStatusBar.system.removeStatusItem(item)
     }
 }

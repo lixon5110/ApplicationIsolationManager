@@ -15,7 +15,7 @@ public struct Rule: Codable, Equatable, Identifiable, Sendable {
 }
 
 public enum PolicyError: Error, Equatable, Sendable {
-    case invalidIdentifier, duplicate, missingDeny, missingAllow, unsupportedVersion
+    case invalidIdentifier, duplicate, missingDeny, missingAllow, unsupportedVersion, missingOriginal
 }
 
 public struct Policy: Equatable, Sendable {
@@ -47,6 +47,14 @@ public struct Policy: Equatable, Sendable {
         }
         rules.append(rule)
         rules.sort { $0.id < $1.id }
+    }
+
+    public mutating func replace(_ id: String, with rule: Rule) throws {
+        guard rules.contains(where: { $0.id == id }) else { throw PolicyError.missingOriginal }
+        var next = self
+        next.remove(id)
+        try next.add(rule)
+        self = next
     }
 
     public mutating func remove(_ id: String) {

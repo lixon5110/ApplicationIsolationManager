@@ -17,6 +17,30 @@ public struct AppInfo: Sendable {
     fileprivate func hasName(in names: Set<String>) -> Bool {
         [name, executable].compactMap { $0?.lowercased() }.contains { names.contains($0) }
     }
+
+    public var displayName: String {
+        for name in [name, executable, bundleID].compactMap({ $0 }) {
+            let safe = name.unicodeScalars.filter {
+                !CharacterSet.controlCharacters.contains($0) && !CharacterSet.newlines.contains($0)
+            }
+            let trimmed = String(safe).trimmingCharacters(in: .whitespacesAndNewlines)
+            if !trimmed.isEmpty { return String(trimmed.prefix(96)) }
+        }
+        return "未知应用"
+    }
+}
+
+/// Transient UI data, deliberately excluded from preferences and the journal.
+public struct AppMatch: Equatable, Identifiable, Sendable {
+    public enum Kind: Int, Sendable { case target, controller, host }
+    public enum Evidence: Sendable { case identifier, name, caseVariant }
+    public let kind: Kind
+    public let evidence: Evidence
+    public let bundleID: String?
+    public let name: String
+    public fileprivate(set) var isActive: Bool
+    public fileprivate(set) var instances: Int = 1
+    public var id: String { "\(kind.rawValue)/" + (bundleID.map { "id/" + $0 } ?? "name/" + name) }
 }
 
 public struct Observation: Equatable, Sendable {
@@ -35,8 +59,10 @@ public struct Observation: Equatable, Sendable {
     public private(set) var unverifiedTargetCount = 0
     public private(set) var agentCount = 0
     public private(set) var hostOnlyCount = 0
+    public private(set) var matches: [AppMatch] = []
 
     public var conflict: Bool { state == .coexistence || state == .targetInFront }
+    public var hostOnly: Bool { agentCount == 0 && hostOnlyCount > 0 }
 
     public init() {}
 
@@ -45,21 +71,59 @@ public struct Observation: Equatable, Sendable {
         let targets = policy.identifiers(.deny)
         let observers = policy.identifiers(.observer)
         let folded = Set(targets.map { $0.lowercased() })
+        var grouped: [String: AppMatch] = [:]
         var active = false
         for app in apps {
             let id = app.bundleID ?? ""
-            let exact = targets.contains(id)
-            // Near matches can trigger warnings but must never be exported as verified IDs.
-            if exact || folded.contains(id.lowercased()) || app.hasName(in: Self.weChatNames) {
-                targetCount += 1
-                if !exact { unverifiedTargetCount += 1 }
-                active = active || app.isActive
-            }
-            if observers.contains(id) || app.hasName(in: Self.helperNames) {
-                agentCount += 1
+            // A single process cannot create a conflict with itself. Explicit roles win.
+            let kind: AppMatch.Kind
+            let evidence: AppMatch.Evidence
+            if targets.contains(id) {
+                kind = .target
+                evidence = .identifier
+            } else if observers.contains(id) {
+                kind = .controller
+                evidence = .identifier
+            } else if folded.contains(id.lowercased()) {
+                kind = .target
+                evidence = .caseVariant
+            } else if app.hasName(in: Self.weChatNames) {
+                kind = .target
+                evidence = .name
+            } else if app.hasName(in: Self.helperNames) {
+                kind = .controller
+                evidence = .name
             } else if app.hasName(in: Self.hostNames) {
-                hostOnlyCount += 1
+                kind = .host
+                evidence = .name
+            } else {
+                continue
             }
+
+            switch kind {
+            case .target:
+                targetCount += 1
+                if evidence != .identifier { unverifiedTargetCount += 1 }
+                active = active || app.isActive
+            case .controller: agentCount += 1
+            case .host: hostOnlyCount += 1
+            }
+
+            let row = AppMatch(kind: kind, evidence: evidence,
+                               bundleID: id.isEmpty ? nil : id, name: app.displayName,
+                               isActive: app.isActive)
+            if var existing = grouped[row.id] {
+                existing.instances += 1
+                existing.isActive = existing.isActive || app.isActive
+                grouped[row.id] = existing
+            } else {
+                grouped[row.id] = row
+            }
+        }
+        matches = grouped.values.sorted {
+            if $0.kind != $1.kind { return $0.kind.rawValue < $1.kind.rawValue }
+            if $0.isActive != $1.isActive { return $0.isActive }
+            return $0.id < $1.id
         }
         switch (targetCount > 0, agentCount + hostOnlyCount > 0) {
         case (true, true): state = active ? .targetInFront : .coexistence
@@ -74,30 +138,4 @@ public struct Observation: Equatable, Sendable {
             (state == .targetInFront && previous.state != .targetInFront) ||
             (agentCount > 0 && previous.agentCount == 0))
     }
-}
-
-public enum Event: Equatable, Sendable {
-    case state(Observation.State), possibleTarget, restoredDefaults, badArchive
-    case policyChanged, rejectedRule, invalidBundle, saveFailed, exported, exportFailed
-    case loginChanged, approvalNeeded, loginFailed
-}
-
-// No arbitrary message strings, app names, process identifiers or window contents.
-public struct Journal: Sendable {
-    public struct Entry: Identifiable, Sendable {
-        public let id = UUID()
-        public let time: Date
-        public let event: Event
-    }
-
-    public private(set) var entries: [Entry] = []
-    public static let capacity = 100
-    public init() {}
-
-    public mutating func append(_ event: Event, at date: Date = Date()) {
-        entries.insert(Entry(time: date, event: event), at: 0)
-        if entries.count > Self.capacity { entries.removeLast() }
-    }
-
-    public mutating func clear() { entries.removeAll() }
 }

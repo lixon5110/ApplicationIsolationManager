@@ -11,29 +11,49 @@ final class DesktopModel: ObservableObject {
     @Published private(set) var policy = Policy()
     @Published private(set) var snapshot = Snapshot()
     @Published private(set) var journal = Journal()
+    @Published private(set) var session = Session()
     @Published private(set) var login: SMAppService.Status = .notRegistered
     @Published private(set) var damagedPreferences = false
     @Published private(set) var choices: [String] = []
+    @Published private(set) var showStatusText: Bool
+    @Published private(set) var maskNames: Bool
+    @Published var page: ManagerPage = .rules
     @Published var notice: String?
 
     private let preferences: UserDefaults
     private let storageKey = "application-isolation.policy.v1"
+    private let readApps: @MainActor () -> [AppInfo]
+    private let now: @MainActor () -> Date
+    private let playSound: @MainActor () -> Void
     private var observation: NSKeyValueObservation?
     private var subscriptions = Set<AnyCancellable>()
+    private var resumeTask: Task<Void, Never>?
 
-    init(preferences: UserDefaults = .standard) {
+    init(preferences: UserDefaults = .standard,
+         readApps: (@MainActor () -> [AppInfo])? = nil,
+         now: @escaping @MainActor () -> Date = { Date() },
+         playSound: @escaping @MainActor () -> Void = { NSSound.beep() }) {
         self.preferences = preferences
+        self.readApps = readApps ?? { DesktopModel.desktopApps() }
+        self.now = now
+        self.playSound = playSound
+        showStatusText = !preferences.bool(forKey: "menu.iconOnly")
+        maskNames = preferences.bool(forKey: "menu.maskNames")
         if let stored = preferences.object(forKey: storageKey) {
             if let data = stored as? Data, let restored = try? Policy(decoding: data) {
                 policy = restored
             } else {
                 damagedPreferences = true
-                journal.append(.badArchive)
+                journal.append(.badArchive, at: now())
             }
         }
+        if readApps == nil { watchDesktop() }
+        refresh()
+    }
 
+    private func watchDesktop() {
         let workspace = NSWorkspace.shared
-        // didLaunch alone omits background apps and LSUIElement agents.
+        // Launch notifications alone miss background apps and LSUIElement agents.
         observation = workspace.observe(\.runningApplications, options: [.new]) {
             [weak self] _, _ in
             Task { @MainActor [weak self] in self?.refresh() }
@@ -52,107 +72,101 @@ final class DesktopModel: ObservableObject {
                 }
                 .store(in: &subscriptions)
         }
-        refresh()
+    }
+
+    private static func desktopApps() -> [AppInfo] {
+        let workspace = NSWorkspace.shared
+        let active = workspace.frontmostApplication?.processIdentifier
+        return workspace.runningApplications.compactMap { app in
+            guard !app.isTerminated else { return nil }
+            return AppInfo(bundleID: app.bundleIdentifier, name: app.localizedName,
+                           executable: app.executableURL?.lastPathComponent,
+                           isActive: app.processIdentifier == active)
+        }
+    }
+
+    /// Only requested when the user opens the app chooser.
+    func runningOptions() -> [RunningChoice] {
+        var options: [String: RunningChoice] = [:]
+        for app in readApps() {
+            guard let id = app.bundleID, Policy.validID(id) else { continue }
+            options[id] = RunningChoice(id: id, name: app.displayName)
+        }
+        return options.values.sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
     }
 
     func refresh() {
-        let apps = NSWorkspace.shared.runningApplications.filter { !$0.isTerminated }
-        let active = NSWorkspace.shared.frontmostApplication?.processIdentifier
-        let infos = apps.map { app in
-            AppInfo(bundleID: app.bundleIdentifier, name: app.localizedName,
-                    executable: app.executableURL?.lastPathComponent,
-                    isActive: app.processIdentifier == active)
-        }
-        // Only IDs are offered to the editor. No window enumeration or content inspection.
+        let date = now()
+        checkDeadline(at: date)
+        let infos = readApps()
         let options = Set(infos.compactMap(\.bundleID).filter(Policy.validID)).sorted()
         if options != choices { choices = options }
         let current = Snapshot(infos, policy: policy)
         if current != snapshot {
-            if current.state != snapshot.state { journal.append(.state(current.state)) }
+            if current.state != snapshot.state {
+                journal.append(.state(current.state), at: date)
+            }
             if current.unverifiedTargetCount > 0 && snapshot.unverifiedTargetCount == 0 {
-                journal.append(.possibleTarget)
+                journal.append(.possibleTarget, at: date)
+            }
+            if current.conflict && snapshot.conflict && current.hostOnly != snapshot.hostOnly {
+                journal.append(current.hostOnly ? .controllerGone : .controllerAppeared, at: date)
             }
             let alert = current.shouldAlert(after: snapshot)
+            session.update(conflict: current.conflict, at: date)
             snapshot = current
-            if alert && policy.audibleAlert { NSSound.beep() }
+            if alert && policy.audibleAlert && !session.isMuted(at: date) { playSound() }
         }
         let status = SMAppService.mainApp.status
         if login != status {
             login = status
-            if status == .requiresApproval { journal.append(.approvalNeeded) }
+            if status == .requiresApproval { journal.append(.approvalNeeded, at: date) }
         }
     }
 
-    private func save(_ next: Policy, reset: Bool = false) {
-        guard !damagedPreferences || reset else { return }
-        do {
-            let data = try next.encoded()
-            preferences.set(data, forKey: storageKey)
-            guard preferences.data(forKey: storageKey) == data else {
-                throw CocoaError(.fileWriteUnknown)
-            }
-            policy = next
-            damagedPreferences = false
-            journal.append(reset ? .restoredDefaults : .policyChanged)
-            notice = "已保存到本机。外部配置未修改。"
-            refresh()
-        } catch {
-            notice = "无法保存规则。请查看本机存储状态。"
-            journal.append(.saveFailed)
-        }
+    func setMaskNames(_ enabled: Bool) {
+        maskNames = enabled
+        preferences.set(enabled, forKey: "menu.maskNames")
     }
 
-    func clearJournal() { journal.clear() }
-
-    func resetPreferences() { save(Policy(), reset: true) }
-
-    func chooseApp() -> String? {
-        let panel = NSOpenPanel()
-        panel.allowedContentTypes = [.applicationBundle]
-        panel.allowsMultipleSelection = false
-        panel.canChooseDirectories = false
-        panel.canChooseFiles = true
-        panel.title = "从应用包读取 Bundle ID"
-        guard panel.runModal() == .OK, let url = panel.url else { return nil }
-        guard let id = Bundle(url: url)?.bundleIdentifier, Policy.validID(id) else {
-            notice = "无法读取可用的 Bundle ID。请核对应用或手动输入。"
-            journal.append(.invalidBundle)
-            return nil
-        }
-        return id
-    }
-
-    func addRule(_ id: String, role: Role) -> Bool {
-        var updated = policy
-        do {
-            try updated.add(Rule(id.trimmingCharacters(in: .whitespacesAndNewlines), role))
-            save(updated)
-            return policy == updated
-        } catch {
-            journal.append(.rejectedRule)
-            notice = (error as? PolicyError) == .duplicate
-                ? "该标识符已在列表中。更换类别前请先移除原规则。"
-                : "请输入完整 Bundle ID，例如 com.example.App。只接受字母、数字、点号和连字符。"
-            return false
-        }
-    }
-
-    func remove(_ id: String) {
-        var updated = policy
-        updated.remove(id)
-        save(updated)
-    }
-
-    func setStrict(_ enabled: Bool) {
-        var updated = policy
-        updated.restrictOthers = enabled
-        save(updated)
+    func setStatusText(_ enabled: Bool) {
+        showStatusText = enabled
+        preferences.set(!enabled, forKey: "menu.iconOnly")
     }
 
     func setSound(_ enabled: Bool) {
+        guard !damagedPreferences else { return }
         var updated = policy
         updated.audibleAlert = enabled
-        save(updated)
+        if save(updated), !enabled, session.mutedUntil != nil { mute(minutes: 0) }
+    }
+
+    func mute(minutes: Int) {
+        guard [0, 15, 30, 60].contains(minutes), policy.audibleAlert || minutes == 0 else { return }
+        let date = now()
+        resumeTask?.cancel()
+        session.silence(forMinutes: minutes, at: date)
+        journal.append(minutes == 0 ? .resumed : .muted, at: date)
+        scheduleResume()
+    }
+
+    private func scheduleResume() {
+        guard let deadline = session.mutedUntil else { return }
+        let delay = min(max(deadline.timeIntervalSince(now()), 0.25), 3600)
+        resumeTask = Task { @MainActor [weak self] in
+            do { try await Task.sleep(for: .seconds(delay)) } catch { return }
+            guard let self else { return }
+            self.checkDeadline(at: self.now())
+            if self.session.mutedUntil != nil { self.scheduleResume() }
+        }
+    }
+
+    private func checkDeadline(at date: Date) {
+        // Wake and clock changes can make the wall clock advance before the timer fires.
+        guard session.mutedUntil != nil && !session.isMuted(at: date) else { return }
+        session.expireMute(at: date)
+        resumeTask?.cancel()
+        journal.append(.resumed, at: date)
     }
 
     func setLogin(_ enable: Bool) {
@@ -164,16 +178,110 @@ final class DesktopModel: ObservableObject {
             } else {
                 try service.unregister()
             }
-            journal.append(.loginChanged)
+            journal.append(.loginChanged, at: now())
             notice = nil
         } catch {
-            journal.append(.loginFailed)
-            notice = "登录项未成功更改。请确认应用安装位置、签名及系统审批状态。"
+            journal.append(.loginFailed, at: now())
+            notice = "登录项更改失败，请核对安装位置、签名及系统审批。"
+        }
+    }
+
+    @discardableResult
+    private func save(_ next: Policy, reset: Bool = false) -> Bool {
+        guard !damagedPreferences || reset else { return false }
+        do {
+            let data = try next.encoded()
+            preferences.set(data, forKey: storageKey)
+            guard preferences.data(forKey: storageKey) == data else {
+                throw CocoaError(.fileWriteUnknown)
+            }
+            policy = next
+            damagedPreferences = false
+            journal.append(reset ? .restoredDefaults : .policyChanged, at: now())
+            notice = "本地设置已保存。"
+            refresh()
+            return true
+        } catch {
+            notice = "无法保存设置，请检查本机存储空间。"
+            journal.append(.saveFailed, at: now())
+            return false
+        }
+    }
+
+    func clearJournal() { journal.clear() }
+
+    func resetPreferences() { save(Policy(), reset: true) }
+
+    func setStrict(_ enabled: Bool) {
+        var updated = policy
+        updated.restrictOthers = enabled
+        save(updated)
+    }
+
+    func addRule(_ id: String, role: Role, replacing original: String? = nil) -> Bool {
+        var updated = policy
+        let rule = Rule(id.trimmingCharacters(in: .whitespacesAndNewlines), role)
+        do {
+            if let original {
+                try updated.replace(original, with: rule)
+            } else {
+                try updated.add(rule)
+            }
+            return save(updated)
+        } catch {
+            journal.append(.rejectedRule, at: now())
+            switch error as? PolicyError {
+            case .duplicate: notice = "该标识符已经在名单中。请编辑现有规则。"
+            case .missingOriginal: notice = "原规则已被移除，请关闭后重试。"
+            default: notice = "请输入完整的 Bundle ID，例如 com.example.App。"
+            }
+            return false
+        }
+    }
+
+    func remove(_ id: String) {
+        var updated = policy
+        updated.remove(id)
+        save(updated)
+    }
+}
+
+struct RunningChoice: Identifiable {
+    let id: String
+    let name: String
+}
+
+extension DesktopModel {
+    func chooseApp() -> String? {
+        let panel = NSOpenPanel()
+        panel.allowedContentTypes = [.applicationBundle]
+        panel.allowsMultipleSelection = false
+        panel.canChooseDirectories = false
+        panel.canChooseFiles = true
+        panel.title = "从应用包读取 Bundle ID"
+        guard panel.runModal() == .OK, let url = panel.url else { return nil }
+        guard let id = Bundle(url: url)?.bundleIdentifier, Policy.validID(id) else {
+            notice = "无法读取可用的 Bundle ID。请核对应用或手动输入。"
+            journal.append(.invalidBundle, at: now())
+            return nil
+        }
+        return id
+    }
+
+    func copyPolicy() {
+        guard !damagedPreferences, let text = try? policy.fragment() else { return }
+        let pasteboard = NSPasteboard.general
+        pasteboard.clearContents()
+        if pasteboard.setString(text, forType: .string) {
+            notice = "已复制规则片段，尚未写入外部配置。"
+        } else {
+            notice = "复制失败，请尝试导出文件。"
+            journal.append(.clipboardFailed, at: now())
         }
     }
 
     func exportPolicy() {
-        guard !damagedPreferences else { return }
+        guard !damagedPreferences, (try? policy.fragment()) != nil else { return }
         let panel = NSSavePanel()
         panel.title = "导出 Computer Use 规则片段"
         panel.prompt = "新建文件"
@@ -182,11 +290,44 @@ final class DesktopModel: ObservableObject {
         guard panel.runModal() == .OK, let url = panel.url else { return }
         do {
             try policy.export(to: url)
-            journal.append(.exported)
-            notice = "已导出片段。请核对并合并，再重启客户端验证。"
+            journal.append(.exported, at: now())
+            notice = "已导出。核对并合并后，请重启客户端验证。"
         } catch {
-            journal.append(.exportFailed)
-            notice = "未能导出。请使用新的 .toml 文件名，避开 config.toml 和 requirements.toml。"
+            journal.append(.exportFailed, at: now())
+            notice = "导出失败。请使用新的 .toml 文件名，避开 config.toml 和 requirements.toml。"
         }
+    }
+
+    func journalText(for category: IsolationCore.Event.Category?) -> String {
+        journal.filtered(by: category).reversed().map { entry in
+            "\(entry.time.ISO8601Format())\t\(entry.event.summary)"
+        }.joined(separator: "\n") + "\n"
+    }
+
+    func exportJournal(_ category: IsolationCore.Event.Category?) {
+        guard !journal.filtered(by: category).isEmpty else { return }
+        let text = journalText(for: category)
+        let panel = NSSavePanel()
+        panel.title = "导出筛选后的事件"
+        panel.prompt = "新建文件"
+        panel.allowedContentTypes = [.plainText]
+        panel.nameFieldStringValue = "aim-events.txt"
+        panel.message = "仅包含 UTC 时间和事件摘要。请保管好导出的本地记录。"
+        guard panel.runModal() == .OK, let url = panel.url else { return }
+        do {
+            guard url.pathExtension.lowercased() == "txt" else { throw CocoaError(.fileWriteInvalidFileName) }
+            try Data(text.utf8).write(to: url, options: .withoutOverwriting)
+            notice = "已将所选事件保存到新文件。"
+        } catch {
+            journal.append(.exportFailed, at: now())
+            notice = "保存失败，请使用新的 .txt 文件名。"
+        }
+    }
+
+    func openSystemSettings() {
+        let workspace = NSWorkspace.shared
+        if let url = workspace.urlForApplication(withBundleIdentifier: "com.apple.systempreferences"),
+           workspace.open(url) { return }
+        notice = "请从苹果菜单打开系统设置。"
     }
 }
