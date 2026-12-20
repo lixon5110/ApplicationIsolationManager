@@ -23,6 +23,8 @@ final class RenderingTests: XCTestCase {
         try XCTSkipUnless(ProcessInfo.processInfo.environment["AIM_LIVE_TESTS"] == "1",
                           "Opt in to the graphical check with AIM_LIVE_TESTS=1")
         _ = NSApplication.shared
+        let workspace = NSWorkspace.shared
+        print("Runner display preferences: reduce transparency \(workspace.accessibilityDisplayShouldReduceTransparency), increased contrast \(workspace.accessibilityDisplayShouldIncreaseContrast), reduce motion \(workspace.accessibilityDisplayShouldReduceMotion)")
         let suite = "local.aim.RenderTests." + UUID().uuidString
         let settings = try XCTUnwrap(UserDefaults(suiteName: suite))
         defer { settings.removePersistentDomain(forName: suite) }
@@ -34,6 +36,10 @@ final class RenderingTests: XCTestCase {
         let data = try Data(contentsOf: info)
         let plist = try PropertyListSerialization.propertyList(from: data, format: nil) as? [String: Any]
         let version = try XCTUnwrap(plist?["CFBundleShortVersionString"] as? String)
+        // Sample both presentation branches independently of the runner's
+        // display preferences. The system still controls native compositing.
+        try await render(QuickPanel(model: model) { _ in }.modifier(AIMAppearance(model: model)),
+                         name: "panel-system", checkPanel: true)
         try await renderPanel(model, name: "panel")
         desktop.apps += [
             AppInfo(bundleID: Policy.exampleID, name: "微信", isActive: true),
@@ -66,7 +72,8 @@ final class RenderingTests: XCTestCase {
                          name: "editor")
         model.page = .rules
         model.setGlass(false)
-        try await render(ManagerView(model: model, version: version), size: ManagerView.initialSize, name: "rules-solid")
+        try await render(ManagerView(model: model, version: version).modifier(AIMAppearance(model: model)),
+                         size: ManagerView.initialSize, name: "rules-solid")
         model.setGlass(true)
         try await render(ManagerView(model: model, version: version)
             .dynamicTypeSize(.accessibility3), size: ManagerView.minimumSize, name: "compact")
@@ -74,14 +81,16 @@ final class RenderingTests: XCTestCase {
 
     @MainActor
     private func renderPanel(_ model: DesktopModel, name: String, dark: Bool = false) async throws {
-        try await render(QuickPanel(model: model) { _ in }, name: name, dark: dark, checkPanel: true)
+        try await render(QuickPanel(model: model) { _ in }
+            .environment(\.aimGlass, GlassPolicy(preferred: model.preferGlass)),
+                         name: name, dark: dark, checkPanel: true)
     }
 
     @MainActor
     private func render<Content: View>(_ content: Content, size: NSSize? = nil, name: String,
                                       dark: Bool = false, checkPanel: Bool = false) async throws {
         // Provide a deterministic underlay where the real app uses the system popover.
-        let view = NSHostingView(rootView: content.background(Color(nsColor: .windowBackgroundColor))
+        let view = NSHostingView(rootView: content.tint(Ink.teal).background(Color(nsColor: .windowBackgroundColor))
             .environment(\.colorScheme, dark ? .dark : .light))
         let expected = size ?? view.fittingSize
         if checkPanel {

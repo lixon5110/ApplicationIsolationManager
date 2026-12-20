@@ -225,7 +225,6 @@ struct RuleSheet: View {
         }
         .padding(24).frame(width: 450).foregroundStyle(Ink.title)
         .background { FloatingBackdrop() }
-        .modifier(AIMAppearance(preferred: model.preferGlass))
     }
 }
 

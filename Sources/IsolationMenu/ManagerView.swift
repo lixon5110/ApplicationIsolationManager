@@ -63,7 +63,6 @@ struct ManagerView: View {
         }
         .frame(minWidth: Self.minimumSize.width, minHeight: Self.minimumSize.height)
         .foregroundStyle(Ink.title)
-        .modifier(AIMAppearance(preferred: model.preferGlass))
         .onAppear { model.refresh() }
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
             model.refresh()

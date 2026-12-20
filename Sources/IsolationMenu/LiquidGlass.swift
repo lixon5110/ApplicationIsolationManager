@@ -17,15 +17,15 @@ extension EnvironmentValues {
 }
 
 struct AIMAppearance: ViewModifier {
-    let preferred: Bool
+    @ObservedObject var model: DesktopModel
     @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
     @Environment(\.colorSchemeContrast) private var contrast
 
     func body(content: Content) -> some View {
-        content.environment(\.aimGlass, GlassPolicy(preferred: preferred,
+        content.environment(\.aimGlass, GlassPolicy(preferred: model.preferGlass,
                                                    reduceTransparency: reduceTransparency,
                                                    increasedContrast: contrast == .increased))
-            .tint(Ink.solid)
+            .tint(Ink.teal)
     }
 }
 

@@ -68,9 +68,12 @@ final class MenuController: NSObject {
         updateItem()
         panel.behavior = .transient
         panel.animates = !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
-        panel.contentViewController = NSHostingController(rootView: QuickPanel(model: model) {
-            [weak self] destination in self?.show(destination)
-        })
+        let quickPanel = QuickPanel(model: model) { [weak self] destination in
+            self?.show(destination)
+        }.modifier(AIMAppearance(model: model))
+        let hosting = NSHostingController(rootView: quickPanel)
+        hosting.sizingOptions = [.preferredContentSize]
+        panel.contentViewController = hosting
         // Updating on the next run loop reads the new published values, not the old ones.
         subscription = model.objectWillChange.receive(on: RunLoop.main).sink { [weak self] _ in
             self?.updateItem()
@@ -118,7 +121,7 @@ final class MenuController: NSObject {
         if let existing = managerWindow {
             window = existing
         } else {
-            let hosting = NSHostingController(rootView: ManagerView(model: model))
+            let hosting = NSHostingController(rootView: ManagerView(model: model).modifier(AIMAppearance(model: model)))
             window = NSWindow(contentViewController: hosting)
             window.styleMask = [.titled, .closable, .resizable]
             window.title = "应用隔离助手"

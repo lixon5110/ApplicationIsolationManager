@@ -57,7 +57,6 @@ struct QuickPanel: View {
         .frame(width: Self.width)
         .fixedSize(horizontal: false, vertical: true)
         .background { FloatingBackdrop() }
-        .modifier(AIMAppearance(preferred: model.preferGlass))
     }
 }
 
