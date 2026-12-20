@@ -17,7 +17,7 @@ final class GuardModel: ObservableObject {
     private let bindingKey = "guard.selected-app.v1"
 
     let canQuit: Bool
-    @Published private(set) var mode: GuardMode
+    @Published private(set) var mode: GuardMode = .remind
     @Published private(set) var binding: ControllerBinding?
     @Published private(set) var prompt: Reason?
     @Published private(set) var requested = false
