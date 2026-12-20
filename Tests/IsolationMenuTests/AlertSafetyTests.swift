@@ -109,6 +109,7 @@ final class AlertSafetyTests: XCTestCase {
         let first = try XCTUnwrap(alerts.panel)
         XCTAssertTrue(first.isVisible)
         XCTAssertFalse(first.isKeyWindow)
+        XCTAssertGreaterThan(first.frame.height, 175, "The stop instructions must have space to render")
         XCTAssertLessThanOrEqual(first.frame.width, compact.width + 1)
         XCTAssertLessThanOrEqual(first.frame.height, compact.height + 1)
 
@@ -116,6 +117,7 @@ final class AlertSafetyTests: XCTestCase {
         display.workspace.post(name: NSWorkspace.activeSpaceDidChangeNotification, object: nil)
         try await Task.sleep(for: .milliseconds(200))
         XCTAssertEqual(alerts.panel?.isVisible, true)
+        XCTAssertGreaterThan(try XCTUnwrap(alerts.panel).frame.height, 165)
         XCTAssertFalse(alerts.panel === first)
         model.weChatGuard.dismiss()
         display.changeScreen(screen)

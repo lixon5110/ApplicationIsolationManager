@@ -25,6 +25,7 @@ internal static class EngineTests
         ObserveAndSettings();
         SelectSoleBoundPair();
         VerifyAndConfirm();
+        ControllerHistory();
         RejectionAndRelaunch();
         StartupWindows();
         FailClosed();
@@ -122,7 +123,8 @@ internal static class EngineTests
         That(e.Step(Both, AutoQuit, Pair, At(70)) == new GuardUpdate(Timeout, false, false, null),
              "timeout held even after showing window");
         That(e.Step(Scan(Chat), AutoQuit, Pair, At(71)).Status == Idle, "observed exit clears warning");
-        That(e.Step(Both, AutoQuit, Pair, At(72)).Request != null, "new observed overlap reevaluates");
+        var restarted = Scan(Chat, Sky with { StartedUtcTicks = 901 });
+        That(e.Step(restarted, AutoQuit, Pair, At(72)).Request != null, "new controller launch reevaluates");
 
         e = new GuardEngine();
         var action = e.Step(Both, AutoQuit, Pair, At(0)).Request!;
@@ -132,6 +134,54 @@ internal static class EngineTests
              "missing launch time does not establish exit");
         That(e.Step(Both, AutoQuit, Pair, At(40)) == new GuardUpdate(Timeout, true, false, null),
              "recovery cannot dispatch a second request");
+    }
+
+    private static void ControllerHistory()
+    {
+        var reopened = Chat with { Pid = 110, StartedUtcTicks = 1100 };
+        var sameController = Scan(reopened, Sky);
+        foreach (bool accepted in new[] { false, true })
+        {
+            var e = new GuardEngine();
+            var action = e.Step(Both, AutoQuit, Pair, At(0)).Request!;
+            e.Complete(action, accepted, At(1));
+            var reason = accepted ? Timeout : Rejected;
+            That(e.Step(Scan(null, Sky), AutoQuit, Pair, At(2)).Status == Idle,
+                 "chat exit clears overlap without clearing controller history");
+            That(e.Step(Scan(null, Sky with { StartedUtcTicks = 0 }), AutoQuit, Pair, At(40)).Status == Idle,
+                 "missing start time while chat is closed is not a new instance");
+            That(e.Step(sameController, AutoQuit, Pair, At(45)) == new GuardUpdate(reason, true, true, null),
+                 "reopening chat after cooldown warns without a second quit");
+            That(e.Step(sameController, AutoQuit, Pair, At(46)) == new GuardUpdate(reason, false, false, null),
+                 "persistent controller warns once in the new overlap");
+            e.Step(Scan(reopened), AutoQuit, Pair, At(47));
+            e.Step(MonitorSnapshot.Unknown, AutoQuit, Pair, At(48));
+            That(e.Step(sameController, AutoQuit, Pair, At(49)) == new GuardUpdate(reason, true, true, null),
+                 "one missed controller scan and a failed scan cannot rearm a previous instance");
+            var replacement = Sky with { StartedUtcTicks = 1200 };
+            That(e.Step(Scan(reopened, replacement), AutoQuit, Pair, At(50)).Request?.Controller == replacement,
+                 "a confirmed new launch with the same PID is eligible after cooldown");
+        }
+
+        var waiting = new GuardEngine();
+        var request = waiting.Step(Both, AutoQuit, Pair, At(0)).Request!;
+        waiting.Complete(request, true, At(1));
+        waiting.Step(Scan(Chat), AutoQuit, Pair, At(2));
+        That(waiting.Step(Both, AutoQuit, Pair, At(3)) == new GuardUpdate(Requested, false, true, null),
+             "one missed controller scan preserves the original confirmation window");
+        That(waiting.Step(Both, AutoQuit, Pair, At(6)) == new GuardUpdate(Timeout, true, false, null),
+             "a missed scan cannot restart the confirmation clock");
+        waiting.Step(Scan(null, Sky), AutoQuit, Pair, At(7));
+        That(waiting.Step(sameController, AutoQuit, Pair, At(60)) == new GuardUpdate(Timeout, true, true, null),
+             "timed out request stays held if only chat restarts");
+
+        var hidden = Sky with { HasWindow = false };
+        var noWindow = new GuardEngine();
+        noWindow.Step(Scan(Chat, hidden), AutoQuit, Pair, At(0));
+        noWindow.Step(Scan(Chat, hidden), AutoQuit, Pair, At(2));
+        noWindow.Step(Scan(null, hidden), AutoQuit, Pair, At(3));
+        That(noWindow.Step(sameController, AutoQuit, Pair, At(40)) == new GuardUpdate(NoWindow, true, true, null),
+             "a late window cannot turn a prior fallback into a quit after a chat restart");
     }
 
     private static void RejectionAndRelaunch()

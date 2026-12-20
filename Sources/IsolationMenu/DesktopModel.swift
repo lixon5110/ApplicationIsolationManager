@@ -83,6 +83,13 @@ final class DesktopModel: ObservableObject {
         }
         selectedID = policy.rules.first(where: { $0.id == Policy.exampleID })?.id ?? policy.rules.first?.id
         weChatGuard.refresh = { [weak self] in self?.refresh() }
+        weChatGuard.hasSavedRule = { [weak self] pair in
+            guard let self, !self.damagedPreferences,
+                  let data = self.preferences.data(forKey: self.storageKey),
+                  let saved = try? Policy(decoding: data) else { return false }
+            return self.policy.identifiers(.deny).contains(pair.chat.identifier) &&
+                saved.identifiers(.deny).contains(pair.chat.identifier)
+        }
         weChatGuard.log = { [weak self] event in
             guard let self else { return }
             self.journal.append(event, at: self.now())
@@ -144,10 +151,9 @@ final class DesktopModel: ObservableObject {
         weChatGuard.setPaused(paused)
     }
 
-    private static func desktopApps() -> [AppInfo] {
-        let workspace = NSWorkspace.shared
-        let active = workspace.frontmostApplication?.processIdentifier
-        return workspace.runningApplications.compactMap { app in
+    static func desktopApps(_ running: [NSRunningApplication] = NSWorkspace.shared.runningApplications) -> [AppInfo] {
+        let active = NSWorkspace.shared.frontmostApplication?.processIdentifier
+        return running.compactMap { app in
             guard !app.isTerminated else { return nil }
             return AppInfo(bundleID: app.bundleIdentifier, name: app.localizedName,
                            executable: app.executableURL?.lastPathComponent,

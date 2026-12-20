@@ -68,7 +68,8 @@ final class DesktopFixture: NSObject, NSApplicationDelegate {
         try record(popover, "native-alert")
         guard let reminder = shell.alerts?.panel, reminder.isVisible,
               reminder.title == (english ? "Skydive, don’t control WeChat" : "Skydive，请勿操作微信"),
-              reminder.styleMask.contains(.nonactivatingPanel) else { throw CocoaError(.executableLoad) }
+              reminder.frame.height >= 165, reminder.styleMask.contains(.nonactivatingPanel)
+        else { throw CocoaError(.executableLoad) }
         try record(reminder, "native-reminder")
         model.weChatGuard.dismiss()
         _ = model.addRule("local.example.Skydive", role: .observer)
@@ -111,7 +112,7 @@ final class DesktopFixture: NSObject, NSApplicationDelegate {
         model.refresh()
         try await Task.sleep(for: .milliseconds(400))
         guard let hostAlert = shell.alerts?.panel, hostAlert.isVisible, !hostAlert.isKeyWindow,
-              model.weChatGuard.prompt == .hostOnly, !model.weChatGuard.requested else {
+              hostAlert.frame.height >= 165, model.weChatGuard.prompt == .hostOnly, !model.weChatGuard.requested else {
             throw CocoaError(.executableLoad)
         }
         try record(hostAlert, "native-host")

@@ -7,7 +7,14 @@ final class GuardModel: ObservableObject {
     typealias Request = @MainActor (ControllerBinding, ControllerInstance) -> Bool
     typealias Reason = GuardPair.Fallback
     private let settings: UserDefaults
-    private let request: Request
+    typealias DispatchQuit = @MainActor @Sendable () -> Bool
+    typealias Prepare = @Sendable (ControllerBinding, ControllerInstance) async -> DispatchQuit?
+    private let request: Request?
+    private let prepare: Prepare
+    private var validation: Task<Void, Never>?
+    private var validating: ControllerInstance?
+    private var validationDeadline: Task<Void, Never>?
+    var hasSavedRule: ((ControllerBinding) -> Bool)?
     private let uptime: @MainActor () -> TimeInterval
     private var previousPlan = GuardPair.Plan.idle
     private var priorKeys = Set<GuardPair.Key>()
@@ -27,8 +34,9 @@ final class GuardModel: ObservableObject {
     /// A rejected, ambiguous or unconfirmed controller stays manual for the
     /// lifetime of that instance. Never send another request after a timer.
     private struct Hold {
-        let launch: Date?
+        var launch: Date?
         let reason: Reason
+        var attempted: Bool { reason == .rejected || reason == .notConfirmed }
     }
     private var held: [Int32: Hold] = [:]
 
@@ -37,6 +45,7 @@ final class GuardModel: ObservableObject {
     @Published private(set) var binding: ControllerBinding?
     @Published private(set) var prompt: Reason?
     @Published private(set) var attention: Reason?
+    @Published private(set) var verifying = false
     @Published private(set) var requested = false
     @Published private(set) var overlap = false
     @Published private(set) var isPaused = false
@@ -49,10 +58,12 @@ final class GuardModel: ObservableObject {
     init(settings: UserDefaults, canQuit: Bool = SkydiveQuit.available,
          timeoutInterval: TimeInterval = 5,
          uptime: @escaping @MainActor () -> TimeInterval = { ProcessInfo.processInfo.systemUptime },
-         request: @escaping Request = SkydiveQuit.request) {
+         prepare: @escaping Prepare = GuardModel.prepareQuit,
+         request: Request? = nil) {
         self.settings = settings
         self.canQuit = canQuit
         self.request = request
+        self.prepare = prepare
         self.uptime = uptime
         self.timeoutInterval = timeoutInterval
         hostReminders = settings.bool(forKey: hostKey)
@@ -81,6 +92,11 @@ final class GuardModel: ObservableObject {
                   let data = try? JSONEncoder().encode(selected) else { return }
             settings.set(data, forKey: bindingKey)
             guard settings.data(forKey: bindingKey) == data else { revoke(); return }
+            if selected != binding {
+                // Fresh, explicit consent for a different selection can resolve
+                // an earlier mismatch. It never clears a dispatched attempt.
+                held = held.filter { $0.value.attempted || $0.value.reason == .cooldown }
+            }
             binding = selected
         } else {
             settings.removeObject(forKey: bindingKey)
@@ -97,13 +113,15 @@ final class GuardModel: ObservableObject {
 
     /// Called before a policy refresh. Undo, imports and resets must never
     /// silently grant authority to close an app.
-    func revoke() {
+    func revoke(persist: Bool = true) {
         mode = .remind
         binding = nil
         needsRebind = canQuit
-        settings.set(GuardMode.remind.rawValue, forKey: modeKey)
-        settings.removeObject(forKey: bindingKey)
-        settings.set(needsRebind, forKey: rebindKey)
+        if persist {
+            settings.set(GuardMode.remind.rawValue, forKey: modeKey)
+            settings.removeObject(forKey: bindingKey)
+            settings.set(needsRebind, forKey: rebindKey)
+        }
         resetEpisode()
         log?(.guardChanged)
     }
@@ -126,7 +144,7 @@ final class GuardModel: ObservableObject {
         guard isPaused != value else { return }
         if value {
             isPaused = true
-            if awaiting != nil {
+            if awaiting != nil || verifying {
                 stopWaiting()
                 previousPlan = .idle
             }
@@ -140,6 +158,10 @@ final class GuardModel: ObservableObject {
         guard !isPaused else { return }
         guard !apps.isEmpty else {
             // No observations at all is not proof an application exited.
+            if let validating {
+                held[validating.processID] = Hold(launch: validating.launched, reason: .ambiguous)
+                stopWaiting()
+            }
             if mode == .quit, attention != .inactive {
                 attention = .inactive
                 if overlap { show(.inactive) }
@@ -152,8 +174,9 @@ final class GuardModel: ObservableObject {
         let keys = next == .prompt(.hostOnly) ? pair.riskKeys.union(pair.hostKeys) : pair.riskKeys
         let front = frontReminders && !wasInFront && pair.chatInFront
             && lastReminder.map { uptime() - $0 >= 15 } == true
-        let changed = next != previousPlan || !keys.isSubset(of: priorKeys)
-        priorKeys = keys
+        let reconciled = keys.map { $0.reconciling(priorKeys) }
+        let changed = next != previousPlan || reconciled.contains(where: { $0.isNew })
+        priorKeys = Set(reconciled.map(\.key))
         wasInFront = pair.chatInFront
         previousPlan = next
 
@@ -169,11 +192,13 @@ final class GuardModel: ObservableObject {
         // generation. One entry per PID, only in memory.
         if !held.isEmpty {
             for app in apps {
-                guard let pid = app.processID, let date = app.launchDate,
-                      let heldStart = held[pid]?.launch, date > heldStart else { continue }
-                held.removeValue(forKey: pid)
+                guard let pid = app.processID, let date = app.launchDate, let entry = held[pid] else { continue }
+                if let known = entry.launch {
+                    if date != known { held.removeValue(forKey: pid) }
+                } else {
+                    held[pid]?.launch = date
+                }
             }
-            held = held.filter { $0.value.launch != nil || present($0.key, nil) }
         }
         if let awaiting, !present(awaiting.processID, awaiting.launched) {
             log?(.controllerNoLongerListed)
@@ -200,7 +225,7 @@ final class GuardModel: ObservableObject {
             }
             show(reason)
         case let .quit(target, instance):
-            if awaiting == instance { return }
+            if awaiting == instance || validating == instance { return }
             stopWaiting()
             if let hold = held[instance.processID] {
                 show(hold.reason)
@@ -212,33 +237,114 @@ final class GuardModel: ObservableObject {
                 show(.cooldown)
                 return
             }
-            lastRequest = elapsed
-            prompt = nil
-            attention = nil
-            held[instance.processID] = Hold(launch: instance.launched, reason: .notConfirmed)
-            guard request(target, instance) else {
-                held[instance.processID] = Hold(launch: instance.launched, reason: .rejected)
-                log?(.quitNotConfirmed)
-                show(.rejected)
+            guard authorized(target) else {
+                fallBackAfterRevocation()
                 return
             }
-            requested = true
-            awaiting = instance
-            log?(.quitRequested)
-            timeout = Task { @MainActor [weak self, timeoutInterval] in
-                do { try await Task.sleep(for: .seconds(timeoutInterval)) } catch { return }
-                guard let self, self.awaiting == instance else { return }
-                self.refresh?()
-                guard self.awaiting == instance else { return }
-                self.stopWaiting()
-                self.log?(.quitNotConfirmed)
-                self.show(.notConfirmed)
+            prompt = nil
+            attention = nil
+            if let request {
+                // Injected test driver. Production always awaits a signed proof.
+                finish(instance, accepted: request(target, instance))
+            } else {
+                verify(target, instance)
             }
         }
     }
 
+    private func authorized(_ pair: ControllerBinding) -> Bool {
+        guard canQuit, !isPaused, mode == .quit, binding == pair,
+              settings.string(forKey: modeKey) == GuardMode.quit.rawValue,
+              let data = settings.data(forKey: bindingKey), data.count <= 32768,
+              let live = try? JSONDecoder().decode(ControllerBinding.self, from: data),
+              live.valid, live == pair else { return false }
+        return hasSavedRule?(pair) ?? (request != nil || !SkydiveQuit.available)
+    }
+
+    private func fallBackAfterRevocation() {
+        revoke(persist: false)
+        if overlap { show(.unverifiedChat) }
+    }
+
+    /// The controller cannot be quit until Security has verified both apps.
+    /// Keep expensive signature work off the main run loop so that mode,
+    /// sleep, permission and process changes can invalidate pending work.
+    private nonisolated static func prepareQuit(_ target: ControllerBinding, _ instance: ControllerInstance)
+        async -> DispatchQuit? {
+        guard let proof = await Task.detached(priority: .userInitiated, operation: {
+            SkydiveQuit.validateGuests(target, instance: instance)
+        }).value else { return nil }
+        return { @MainActor in SkydiveQuit.requestValidated(proof) }
+    }
+
+    private func verify(_ target: ControllerBinding, _ instance: ControllerInstance) {
+        validating = instance
+        verifying = true
+        validation = Task { @MainActor [weak self, prepare] in
+            let send = await prepare(target, instance)
+            guard !Task.isCancelled, let self, self.validating == instance else { return }
+            self.refresh?()
+            guard !Task.isCancelled, self.validating == instance,
+                  self.previousPlan == .quit(target, instance), !self.isPaused else { return }
+            guard self.authorized(target) else {
+                self.fallBackAfterRevocation()
+                return
+            }
+            self.clearVerification()
+            guard let send else {
+                self.validationFailed(instance)
+                return
+            }
+            self.finish(instance, accepted: send())
+        }
+        validationDeadline = Task { @MainActor [weak self, timeoutInterval] in
+            do { try await Task.sleep(for: .seconds(timeoutInterval)) } catch { return }
+            guard let self, self.validating == instance else { return }
+            self.stopWaiting()
+            self.validationFailed(instance)
+        }
+    }
+
+    private func validationFailed(_ instance: ControllerInstance) {
+        // No quit was sent. Rebinding a different, verified installation may
+        // resolve a stale path without pretending a request was rejected.
+        held[instance.processID] = Hold(launch: instance.launched, reason: .changed)
+        log?(.bindingRejected)
+        show(.changed)
+    }
+
+    private func clearVerification() {
+        validationDeadline?.cancel()
+        validationDeadline = nil
+        validation = nil
+        validating = nil
+        if verifying { verifying = false }
+    }
+
+    private func finish(_ instance: ControllerInstance, accepted: Bool) {
+        lastRequest = uptime()
+        held[instance.processID] = Hold(launch: instance.launched, reason: accepted ? .notConfirmed : .rejected)
+        guard accepted else {
+            log?(.quitNotConfirmed)
+            show(.rejected)
+            return
+        }
+        requested = true
+        awaiting = instance
+        log?(.quitRequested)
+        timeout = Task { @MainActor [weak self, timeoutInterval] in
+            do { try await Task.sleep(for: .seconds(timeoutInterval)) } catch { return }
+            guard let self, self.awaiting == instance else { return }
+            self.refresh?()
+            guard self.awaiting == instance else { return }
+            self.stopWaiting()
+            self.log?(.quitNotConfirmed)
+            self.show(.notConfirmed)
+        }
+    }
+
     func preview() {
-        guard prompt == nil, !requested, !isPaused else { return }
+        guard prompt == nil, !requested, !verifying, !isPaused else { return }
         prompt = .preview
     }
 
@@ -253,6 +359,8 @@ final class GuardModel: ObservableObject {
     }
 
     private func stopWaiting() {
+        validation?.cancel()
+        clearVerification()
         timeout?.cancel()
         timeout = nil
         awaiting = nil

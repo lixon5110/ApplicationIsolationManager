@@ -285,6 +285,21 @@ internal static class SessionTests
         Finish(session.RefreshAsync());
         That(calls == 1 && prompts == 0 && session.Status == GuardStatus.Requested && session.Attention &&
              session.Entries.Count(x => x.Kind == Event.Requested) == 1, "accepted request does not establish exit");
+        snapshot = MonitorSnapshot.Unknown;
+        Finish(session.RefreshAsync());
+        snapshot = Both;
+        Finish(session.RefreshAsync());
+        That(calls == 1 && prompts == 0 && session.Status == GuardStatus.Requested &&
+             session.Entries.Count(x => x.Kind == Event.Requested) == 1,
+             "recovering the requested state must not log a second attempt");
+        snapshot = Both with { Chats = Array.Empty<AppInstance>() };
+        Finish(session.RefreshAsync());
+        snapshot = Both;
+        Finish(session.RefreshAsync());
+        That(calls == 1 && prompts == 0 && session.Status == GuardStatus.Requested &&
+             session.Entries.Count(x => x.Kind == Event.Requested) == 1 &&
+             session.Entries.Count(x => x.Kind == Event.Overlap) == 2,
+             "new chat overlap preserves one outstanding request and its log entry");
         snapshot = Both with { Controllers = new[] { helper } };
         Finish(session.RefreshAsync());
         That(session.Status == GuardStatus.OtherController && session.HasWarning && prompts == 1 && calls == 1,
@@ -297,7 +312,8 @@ internal static class SessionTests
     private static void RequestFallback(string root)
     {
         int calls = 0, prompts = 0;
-        using var session = new GuardSession(root, () => Both, (_, _, _, _) =>
+        var snapshot = Both;
+        using var session = new GuardSession(root, () => snapshot, (_, _, _, _) =>
         {
             calls++;
             throw new IOException(PrivateValue);
@@ -308,6 +324,13 @@ internal static class SessionTests
         Finish(session.RefreshAsync());
         That(calls == 1 && prompts == 1 && session.HasWarning && session.Status == GuardStatus.Rejected,
              "request error warns once without retry");
+        snapshot = MonitorSnapshot.Unknown;
+        Finish(session.RefreshAsync());
+        snapshot = Both;
+        Finish(session.RefreshAsync());
+        That(calls == 1 && prompts == 1 && session.Status == GuardStatus.Rejected &&
+             session.Entries.Count(x => x.Kind == Event.Rejected) == 1,
+             "recovering the rejected state must not log a second failure");
         PrivateJournal(session);
         // A test-owned file in place of the preferences directory makes writes fail
         // deterministically without changing permissions or opening a system dialog.

@@ -31,16 +31,17 @@ private final class GuardDesktop {
     }
 
     func makeGuard(_ settings: UserDefaults, canQuit: Bool = true, timeout: TimeInterval = 5) -> GuardModel {
-        let guardModel = GuardModel(settings: settings, canQuit: canQuit, timeoutInterval: timeout,
-                                    uptime: { [weak self] in self?.elapsed ?? 0 }) {
-            [weak self] binding, instance in
-            guard let self, binding == self.selected else { return false }
+        let request: GuardModel.Request = { [weak self] binding, instance in
+            guard let self else { return false }
+            XCTAssertEqual(binding, self.selected)
             XCTAssertEqual(instance.chatPID, self.chat.processID)
             XCTAssertEqual(instance.chatLaunched, self.chat.launchDate)
             XCTAssertEqual(instance.launched, self.start)
             self.attempts.append(instance.processID)
             return self.accepts
         }
+        let guardModel = GuardModel(settings: settings, canQuit: canQuit, timeoutInterval: timeout,
+                                    uptime: { [weak self] in self?.elapsed ?? 0 }, request: request)
         guardModel.log = { [weak self] in self?.log.append($0) }
         return guardModel
     }
@@ -255,6 +256,82 @@ final class GuardTests: XCTestCase {
             XCTAssertNotNil(guardModel.prompt)
             XCTAssertTrue(d.attempts.isEmpty)
         }
+    }
+
+    @MainActor
+    func testAnotherGuardRevokingConsentStopsThisSessionWithoutOverwritingObserve() async throws {
+        let d = GuardDesktop()
+        let settings = try preferences()
+        let desktop = TestDesktop()
+        desktop.apps = [d.chat]
+        let first = DesktopModel(preferences: settings, readApps: { desktop.apps },
+                                 guardController: d.makeGuard(settings))
+        XCTAssertTrue(first.enableAutoQuit(d.selected))
+        let policy = try XCTUnwrap(settings.data(forKey: "application-isolation.policy.v1"))
+        let second = d.makeGuard(settings)
+        XCTAssertEqual(second.mode, .quit)
+        second.configure(.observe)
+
+        desktop.apps.append(d.controller())
+        first.refresh()
+        XCTAssertTrue(d.attempts.isEmpty)
+        XCTAssertEqual(first.weChatGuard.mode, .remind)
+        XCTAssertTrue(first.weChatGuard.needsRebind)
+        XCTAssertNil(first.weChatGuard.binding)
+        XCTAssertNotNil(first.weChatGuard.prompt)
+        XCTAssertEqual(second.mode, .observe)
+        XCTAssertEqual(settings.string(forKey: "guard.mode.v1"), GuardMode.observe.rawValue)
+        XCTAssertNil(settings.data(forKey: "guard.selected-pair.v2"))
+        XCTAssertFalse(settings.bool(forKey: "guard.rebind.v2"))
+        XCTAssertEqual(settings.data(forKey: "application-isolation.policy.v1"), policy)
+    }
+
+    @MainActor
+    func testReplacingTheSavedPairDoesNotAuthorizeTheOldInstallation() async throws {
+        let d = GuardDesktop()
+        let settings = try preferences()
+        let desktop = TestDesktop()
+        desktop.apps = [d.chat]
+        let first = DesktopModel(preferences: settings, readApps: { desktop.apps },
+                                 guardController: d.makeGuard(settings))
+        XCTAssertTrue(first.enableAutoQuit(d.selected))
+        let second = DesktopModel(preferences: settings, readApps: { [d.chat] },
+                                  guardController: d.makeGuard(settings))
+        let old = d.selected.controller
+        let moved = SignedApp(identifier: old.identifier, executable: old.executable,
+                              team: old.team, path: "/Applications/Other/Skydive.app")
+        let replacement = try XCTUnwrap(ControllerBinding(chat: d.selected.chat, controller: moved))
+        XCTAssertTrue(second.enableAutoQuit(replacement))
+        desktop.apps.append(d.controller())
+        first.refresh()
+        XCTAssertTrue(d.attempts.isEmpty)
+        XCTAssertEqual(first.weChatGuard.mode, .remind)
+        XCTAssertTrue(first.weChatGuard.needsRebind)
+        XCTAssertEqual(settings.string(forKey: "guard.mode.v1"), GuardMode.quit.rawValue)
+        let saved = try XCTUnwrap(settings.data(forKey: "guard.selected-pair.v2"))
+        XCTAssertEqual(try JSONDecoder().decode(ControllerBinding.self, from: saved), replacement)
+    }
+
+    @MainActor
+    func testChangedStoredDenialCannotAuthorizeAnOtherwiseValidPair() async throws {
+        let d = GuardDesktop()
+        let settings = try preferences()
+        let desktop = TestDesktop()
+        desktop.apps = [d.chat]
+        let model = DesktopModel(preferences: settings, readApps: { desktop.apps },
+                                 guardController: d.makeGuard(settings))
+        XCTAssertTrue(model.enableAutoQuit(d.selected))
+        var replacement = Policy()
+        replacement.remove(Policy.exampleID)
+        try replacement.add(Rule("example.Other", .deny))
+        let stored = try replacement.encoded()
+        settings.set(stored, forKey: "application-isolation.policy.v1")
+        desktop.apps.append(d.controller())
+        model.refresh()
+        XCTAssertTrue(d.attempts.isEmpty)
+        XCTAssertEqual(model.weChatGuard.mode, .remind)
+        XCTAssertTrue(model.weChatGuard.needsRebind)
+        XCTAssertEqual(settings.data(forKey: "application-isolation.policy.v1"), stored)
     }
 
     @MainActor

@@ -116,7 +116,8 @@ def manager(folder, name):
                        b"CGEventTapCreate", b"CGEventPostToPid", b"AXUIElementCreateApplication",
                        b"forceTerminate", b"CGRequestScreenCaptureAccess", b"ScreenCaptureKit.framework"):
             check(marker not in binary, f"Unexpected shipping symbol {marker!r}")
-        for marker in (b"SecCodeCopyGuestWithAttributes", b"SecCodeCheckValidity", b"SecCertificateCopySubjectSummary"):
+        for marker in (b"SecCodeCopyGuestWithAttributes", b"SecCodeCheckValidity", b"SecCertificateCopySubjectSummary",
+                       b"SecStaticCodeCheckValidity", b"SecCodeCopyStaticCode"):
             check((marker in binary) == (name == AUTO), f"Unexpected identity validation path in {name}")
         for lang in ("en", "zh-Hans"):
             prefix = root + "Resources/" + lang + ".lproj/"
@@ -126,6 +127,9 @@ def manager(folder, name):
                   "Incorrect localized app name")
             check(strings["弹窗提醒"] == ("Show reminder" if lang == "en" else "弹窗提醒"),
                   "Missing reminder translation")
+            check("Esc" in strings["点 Stop 或在 1 秒内连按两次 Esc，停止当前操作。"] and
+                  ("WeChat" if lang == "en" else "微信") in strings["打开微信前检查"],
+                  "Missing safety instructions")
         check(content[root + "Resources/TOMLDecoder-LICENSE.md"] ==
               (ROOT / "Docs/TOMLDecoder-LICENSE.md").read_bytes(), "Missing license")
         check(content[root + "Resources/AIM.icns"].startswith(b"icns"), "Missing app icon")

@@ -12,6 +12,19 @@ enum SkydiveQuit {
         let signer: String
     }
 
+    /// Only validateGuests can issue this single-use proof. No SecCode or
+    /// NSRunningApplication object is shared between the worker and main actor.
+    final class VerifiedPair: Sendable {
+        fileprivate let binding: ControllerBinding
+        fileprivate let instance: ControllerInstance
+        @MainActor fileprivate var consumed = false
+
+        fileprivate init(_ binding: ControllerBinding, _ instance: ControllerInstance) {
+            self.binding = binding
+            self.instance = instance
+        }
+    }
+
     #if AUTO_QUIT
     static let available = Bundle.main.bundleIdentifier == "local.aim.Manager.AutoQuit"
     #else
@@ -32,7 +45,7 @@ enum SkydiveQuit {
         // the signer only after validating the bundle and all architecture slices.
         let flags = SecCSFlags(rawValue: kSecCSCheckAllArchitectures | kSecCSStrictValidate)
         guard SecStaticCodeCheckValidity(code, flags, expected) == errSecSuccess,
-              let verified = information(code), identity(verified, at: root, asChat: asChat) == app,
+              let verified = information(code), matchesMetadata(verified, of: app, asChat: asChat),
               let certificates = verified[kSecCodeInfoCertificates as String] as? [SecCertificate],
               let leaf = certificates.first, let summary = SecCertificateCopySubjectSummary(leaf) else { return nil }
         let signer = (summary as String).trimmingCharacters(in: .whitespacesAndNewlines)
@@ -93,12 +106,30 @@ enum SkydiveQuit {
         return app
     }
 
+    /// The Team ID comes from the signed CodeDirectory. For App Store apps,
+    /// the leaf certificate belongs to Apple, so its OU cannot pin the team.
+    /// Use the same full identity check after static and live validation.
+    static func matchesMetadata(_ info: [String: Any], of app: SignedApp, asChat: Bool) -> Bool {
+        let root = URL(fileURLWithPath: app.path, isDirectory: true)
+        return identity(info, at: root, asChat: asChat) == app
+    }
+
     static func requirement(for app: SignedApp, asChat: Bool) -> SecRequirement? {
         // Only validated ASCII identifiers and ten-character team IDs may
         // participate in the code requirement, including restored preferences.
         guard asChat ? app.validWeChat : app.validController else { return nil }
-        let text = "anchor apple generic and identifier \"\(app.identifier)\" " +
-            "and certificate leaf[subject.OU] = \"\(app.team)\""
+        // TN3127: Apple re-signs Mac App Store builds. Only the Developer ID
+        // branch uses the team's leaf OU. Both branches require matchesMetadata.
+        let text = """
+        anchor apple generic and identifier "\(app.identifier)" and (
+            certificate leaf[field.1.2.840.113635.100.6.1.9]
+            or (
+                certificate 1[field.1.2.840.113635.100.6.2.6]
+                and certificate leaf[field.1.2.840.113635.100.6.1.13]
+                and certificate leaf[subject.OU] = "\(app.team)"
+            )
+        )
+        """
         var requirement: SecRequirement?
         guard SecRequirementCreateWithString(text as CFString, [], &requirement) == errSecSuccess else {
             return nil
@@ -110,12 +141,11 @@ enum SkydiveQuit {
         var guest: SecCode?
         var installed: SecStaticCode?
         let attributes = [kSecGuestAttributePid as String: NSNumber(value: pid)] as CFDictionary
-        guard let expected = requirement(for: app, asChat: asChat),
+        guard pid > 1, let expected = requirement(for: app, asChat: asChat),
               SecCodeCopyGuestWithAttributes(nil, attributes, [], &guest) == errSecSuccess, let guest,
               SecCodeCheckValidity(guest, [], expected) == errSecSuccess,
               SecCodeCopyStaticCode(guest, [], &installed) == errSecSuccess, let installed,
-              let metadata = information(installed),
-              identity(metadata, at: URL(fileURLWithPath: app.path, isDirectory: true), asChat: asChat) == app
+              let metadata = information(installed), matchesMetadata(metadata, of: app, asChat: asChat)
         else { return false }
         return true
     }
@@ -135,34 +165,48 @@ enum SkydiveQuit {
         return candidate
     }
 
-    @MainActor
-    private static func currentPair(_ binding: ControllerBinding, _ pair: ControllerInstance)
-        -> (chat: NSRunningApplication, controller: NSRunningApplication)? {
-        let running = NSWorkspace.shared.runningApplications
-        guard let chat = instance(of: binding.chat, pid: pair.chatPID, launched: pair.chatLaunched, in: running),
-              let target = instance(of: binding.controller, pid: pair.processID, launched: pair.launched, in: running),
-              !chat.isTerminated, !target.isTerminated else { return nil }
-        return (chat, target)
+    /// Repeat the monitor's classification on the final snapshot. A different
+    /// helper with its own ID can appear while both signatures are being read.
+    /// Policy authorization is checked separately by GuardModel.
+    static func hasUniqueCandidates(_ apps: [AppInfo], for binding: ControllerBinding) -> Bool {
+        let pair = GuardPair(apps, policy: Policy(), binding: binding)
+        return pair.chats.count == 1 && pair.controllers.count == 1
+            && pair.chats.first?.bundleID == binding.chat.identifier
+            && pair.controllers.first?.bundleID == binding.controller.identifier
     }
 
     @MainActor
-    static func verifiedController(_ binding: ControllerBinding, instance pair: ControllerInstance)
+    private static func currentController(_ binding: ControllerBinding, _ pair: ControllerInstance)
         -> NSRunningApplication? {
-        let ownPID = ProcessInfo.processInfo.processIdentifier
-        guard binding.valid, pair.chatPID > 1, pair.processID > 1, pair.chatPID != pair.processID,
-              pair.chatPID != ownPID, pair.processID != ownPID,
-              currentPair(binding, pair) != nil,
-              validGuest(binding.chat, pid: pair.chatPID, asChat: true),
-              validGuest(binding.controller, pid: pair.processID, asChat: false),
-              let checked = currentPair(binding, pair) else { return nil }
-        return checked.controller
+        let running = NSWorkspace.shared.runningApplications
+        guard hasUniqueCandidates(DesktopModel.desktopApps(running), for: binding),
+              let chat = instance(of: binding.chat, pid: pair.chatPID, launched: pair.chatLaunched, in: running),
+              let target = instance(of: binding.controller, pid: pair.processID, launched: pair.launched, in: running),
+              !chat.isTerminated, !target.isTerminated else { return nil }
+        return target
     }
     #endif
 
+    nonisolated static func validateGuests(_ binding: ControllerBinding, instance pair: ControllerInstance)
+        -> VerifiedPair? {
+        #if AUTO_QUIT || DEBUG
+        let ownPID = ProcessInfo.processInfo.processIdentifier
+        guard binding.valid, pair.chatPID > 1, pair.processID > 1, pair.chatPID != pair.processID,
+              pair.chatPID != ownPID, pair.processID != ownPID,
+              validGuest(binding.chat, pid: pair.chatPID, asChat: true),
+              validGuest(binding.controller, pid: pair.processID, asChat: false) else { return nil }
+        return VerifiedPair(binding, pair)
+        #else
+        return nil
+        #endif
+    }
+
     @MainActor
-    static func request(_ binding: ControllerBinding, instance: ControllerInstance) -> Bool {
+    static func requestValidated(_ proof: VerifiedPair) -> Bool {
         #if AUTO_QUIT
-        guard available, let target = verifiedController(binding, instance: instance) else { return false }
+        guard available, !proof.consumed else { return false }
+        proof.consumed = true
+        guard let target = currentController(proof.binding, proof.instance) else { return false }
         // A true return acknowledges dispatch only. The app may decline.
         return target.terminate()
         #else

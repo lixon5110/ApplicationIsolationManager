@@ -34,11 +34,11 @@ namespace Guard
         private TimeSpan launchSeen;
         private TimeSpan? lastAttempt;
         private QuitRequest? pending;
-        private TimeSpan? sent;
 
-        // Once fallback has been shown, never turn it into a delayed close of
-        // the same process just because its window changed or a timer expired.
-        private readonly Dictionary<int, (long Started, GuardStatus Reason)> held = new();
+        // A request or fallback belongs to a controller instance. Closing and
+        // reopening the chat ends the alert episode, but cannot rearm that instance.
+        private sealed record HoldState(long Started, GuardStatus Reason, TimeSpan Since, bool Missing = false);
+        private readonly Dictionary<int, HoldState> held = new();
 
         private static bool SameFile(AppInstance app, VerifiedFile file) =>
             string.Equals(app.Name, file.FileName, StringComparison.OrdinalIgnoreCase) ||
@@ -52,6 +52,24 @@ namespace Guard
         private static bool MayStillBeRunning(MonitorSnapshot snapshot, int pid, long started) =>
             snapshot.Controllers.Any(a => a.Pid == pid && (started <= 0 || a.StartedUtcTicks <= 0 ||
                                                             started == a.StartedUtcTicks));
+
+        private void RetireDeparted(MonitorSnapshot snapshot)
+        {
+            // A different known launch time establishes PID reuse immediately.
+            // Otherwise require two successful scans without this PID, even if
+            // WeChat is absent. Never mistake one incomplete list for an exit.
+            foreach (var item in held.ToArray())
+            {
+                var hold = item.Value;
+                if (MayStillBeRunning(snapshot, item.Key, hold.Started))
+                {
+                    if (hold.Missing) held[item.Key] = hold with { Missing = false };
+                }
+                else if (hold.Missing || snapshot.Controllers.Any(a => a.Pid == item.Key))
+                    held.Remove(item.Key);
+                else held[item.Key] = hold with { Missing = true };
+            }
+        }
 
         private static GuardStatus Presence(MonitorSnapshot scan)
         {
@@ -105,6 +123,7 @@ namespace Guard
             if (this.mode != mode || this.binding != binding)
             {
                 ResetEpisode();
+                held.Clear();
                 this.mode = mode;
                 this.binding = binding;
             }
@@ -113,6 +132,7 @@ namespace Guard
             // A failed scan cannot prove either app exited. Retain the episode
             // so recovery cannot cause duplicate prompts or repeated attempts.
             if (presence == GuardStatus.Unavailable) return Emit(presence);
+            if (held.Count != 0) RetireDeparted(snapshot);
             if (presence == GuardStatus.Idle)
             {
                 if (overlap) ResetEpisode();
@@ -125,23 +145,23 @@ namespace Guard
             if (mode == GuardMode.Remind) return Emit(GuardStatus.Reminder, started, warn: true);
             if (binding == null || !binding.Valid) return Emit(GuardStatus.Unbound, started, warn: true);
 
-            foreach (var item in held.ToArray())
-                if (!MayStillBeRunning(snapshot, item.Key, item.Value.Started))
-                    held.Remove(item.Key);
-
             if (pending != null)
             {
                 var previous = pending.Controller;
-                // A minimized/hidden window can mean "close to tray".
-                // Check the process instance, not the window's visibility.
                 if (MayStillBeRunning(snapshot, previous.Pid, previous.StartedUtcTicks))
-                {
-                    if (sent == null) return Emit(GuardStatus.Verifying);
-                    if (clock - sent.Value < ConfirmWithin) return Emit(GuardStatus.Requested);
-                    pending = null;
-                    return Hold(previous, GuardStatus.Timeout);
-                }
+                    return Emit(GuardStatus.Verifying, started);
                 pending = null;
+            }
+
+            // A minimized/hidden window can mean "close to tray". Keep the
+            // original acceptance time, including across a gap in the overlap.
+            var waiting = held.FirstOrDefault(item => !item.Value.Missing &&
+                item.Value.Reason == GuardStatus.Requested);
+            if (waiting.Value != null)
+            {
+                if (clock - waiting.Value.Since < ConfirmWithin) return Emit(GuardStatus.Requested, started);
+                held[waiting.Key] = waiting.Value with { Reason = GuardStatus.Timeout };
+                return Emit(GuardStatus.Timeout, started, warn: true);
             }
 
             var selection = Select(snapshot, binding, out var chat, out var controller);
@@ -165,7 +185,7 @@ namespace Guard
                             return Emit(GuardStatus.Starting, started);
                     }
                     foreach (var app in candidates)
-                        if (!held.ContainsKey(app.Pid)) held.Add(app.Pid, (app.StartedUtcTicks, selection));
+                        if (!held.ContainsKey(app.Pid)) held.Add(app.Pid, new(app.StartedUtcTicks, selection, clock));
                 }
                 return Emit(selection, started, warn: true);
             }
@@ -176,7 +196,6 @@ namespace Guard
                 return Hold(controller, GuardStatus.Cooldown, started);
 
             lastAttempt = clock;
-            sent = null;
             // An earlier warning about a different helper must not suppress the
             // outcome of this newly authorized request. Repeated scans of the
             // same held instance still do not request or warn a second time.
@@ -188,23 +207,18 @@ namespace Guard
         /// <summary>Report whether the OS accepted this specific request. Acceptance does not prove exit.</summary>
         public GuardUpdate Complete(QuitRequest request, bool accepted, TimeSpan now)
         {
-            if (pending == null || sent != null || !ReferenceEquals(pending, request))
+            if (pending == null || !ReferenceEquals(pending, request))
                 return Emit(status);
             if (now > clock) clock = now;
             lastAttempt = clock;
-            if (!accepted)
-            {
-                pending = null;
-                return Hold(request.Controller, GuardStatus.Rejected);
-            }
-            sent = clock;
-            return Emit(GuardStatus.Requested);
+            pending = null;
+            return Hold(request.Controller, accepted ? GuardStatus.Requested : GuardStatus.Rejected);
         }
 
         private GuardUpdate Hold(AppInstance app, GuardStatus reason, bool started = false)
         {
-            held[app.Pid] = (app.StartedUtcTicks, reason);
-            return Emit(reason, started, warn: true);
+            held[app.Pid] = new(app.StartedUtcTicks, reason, clock);
+            return Emit(reason, started, warn: reason != GuardStatus.Requested);
         }
 
         private GuardUpdate Emit(GuardStatus next, bool started = false, bool warn = false, QuitRequest? request = null)
@@ -220,8 +234,6 @@ namespace Guard
             warned = false;
             launching = null;
             pending = null;
-            sent = null;
-            held.Clear();
             // Keep lastAttempt across launches and settings changes to prevent loops.
         }
     }

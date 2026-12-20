@@ -132,9 +132,13 @@ struct GuardPrompt: View {
                     model.weChatGuard.dismiss()
                 }
             }
-            ViewThatFits(in: .vertical) {
-                details(text).fixedSize(horizontal: false, vertical: true)
+            // A freely sizing scroll view can report a zero-height body
+            // when AppKit asks for the panel's minimum fitting size.
+            if available.height < 370 || available.width < 300 {
                 ScrollView { details(text) }
+                    .frame(height: min(165, max(44, available.height - 160)))
+            } else {
+                details(text).fixedSize(horizontal: false, vertical: true)
             }
             Divider()
             ViewThatFits(in: .horizontal) {
@@ -151,7 +155,7 @@ struct GuardPrompt: View {
         }
         .padding(18)
         .frame(width: min(available.width, 380))
-        .frame(maxHeight: available.height)
+        .fixedSize(horizontal: false, vertical: true)
         .background {
             if glass.enabled {
                 Color.clear.glassEffect(.regular, in: RoundedRectangle(cornerRadius: 20))

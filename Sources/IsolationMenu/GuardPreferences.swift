@@ -35,6 +35,7 @@ struct GuardStatus: View {
 
     private var label: String {
         if guardModel.isPaused { return String(localized: "暂时停用") }
+        if guardModel.verifying { return String(localized: "核实身份中") }
         if guardModel.needsRebind { return String(localized: "需要重新绑定") }
         if guardModel.attention == .hostOnly || guardModel.attention == .related {
             return String(localized: "请确认控制状态")
@@ -86,7 +87,7 @@ struct GuardPreferences: View {
             HStack(spacing: 12) {
                 SupportingText(text: explanation)
                 Button("预览提醒") { guardModel.preview() }
-                    .disabled(guardModel.prompt != nil || guardModel.requested || guardModel.isPaused)
+                    .disabled(guardModel.prompt != nil || guardModel.requested || guardModel.verifying || guardModel.isPaused)
             }
             if let warning = guardModel.attention?.explanation {
                 SupportingText(text: warning, warning: true)
@@ -114,6 +115,8 @@ struct GuardPreferences: View {
                     SupportingText(text: String(localized: "已改为提醒。请重新核实微信、控制端和拒绝规则。"), warning: true)
                     Button("重新绑定…") { choosePair() }
                 }
+            } else if !guardModel.canQuit && SkydiveQuit.available {
+                SupportingText(text: String(localized: "无法确认当前只有一个自动退出版在运行，本次只提供提醒。请退出其他副本后重新启动。"), warning: true)
             } else if !guardModel.canQuit {
                 LabeledContent {
                     Link("获取自动退出版…", destination: releaseURL)
@@ -216,7 +219,7 @@ private struct BindingReview: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
             Text("确认自动退出设置").font(.title2.weight(.semibold))
-            SupportingText(text: String(localized: "请核对两个发布者和安装位置。同时运行时将立即请求控制端退出，可能中断任务。"))
+            SupportingText(text: String(localized: "请核对两端发布者和路径。商店版可能由 Apple 签名，务必核实团队 ID。开启后可能立即中断控制端任务。"))
             ScrollView {
                 VStack(alignment: .leading, spacing: 14) {
                     identity(pair.chat, title: String(localized: "保护微信，不会退出"), symbol: "bubble.left.and.bubble.right")

@@ -97,6 +97,16 @@ public struct GuardPair: Sendable {
         let id: String
         let pid: Int32?
         let start: Date?
+
+        /// Missing metadata is common early in a launch. Remember an observed
+        /// start date and rearm only after observing a different generation.
+        public func reconciling(_ previous: Set<Self>) -> (key: Self, isNew: Bool) {
+            guard let pid, pid > 1, let old = previous.first(where: { $0.pid == pid }) else {
+                return (self, !previous.contains(self))
+            }
+            guard let start else { return (old, false) }
+            return (self, old.start != nil && old.start != start)
+        }
     }
 
     public let overlap: Bool
@@ -105,7 +115,7 @@ public struct GuardPair: Sendable {
     public let riskKeys: Set<Key>
     public let hostKeys: Set<Key>
     public let controllers: [AppInfo]
-    private let chats: [AppInfo]
+    public let chats: [AppInfo]
     private let related: Bool
     private let hostOnly: Bool
 

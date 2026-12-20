@@ -202,7 +202,7 @@ internal sealed class GuardSession : IDisposable
                         Options.Binding == action.Binding;
                     return;
                 }
-                Apply(result, true);
+                Apply(result, true, completedRequest: true);
             }
             if (next.Overlap) Changed?.Invoke(Change.Duration);
         }
@@ -217,7 +217,7 @@ internal sealed class GuardSession : IDisposable
         }
     }
 
-    private void Apply(GuardUpdate update, bool changed)
+    private void Apply(GuardUpdate update, bool changed, bool completedRequest = false)
     {
         var before = Status;
         Status = update.Status;
@@ -228,8 +228,10 @@ internal sealed class GuardSession : IDisposable
                 switch (Status)
                 {
                     case GuardStatus.Unavailable: Add(Event.ScanError); break;
-                    case GuardStatus.Requested: Add(Event.Requested); break;
-                    case GuardStatus.Rejected: Add(Event.Rejected); break;
+                    // Recovery after a failed scan can redisplay the previous
+                    // result without making another request.
+                    case GuardStatus.Requested: if (completedRequest) Add(Event.Requested); break;
+                    case GuardStatus.Rejected: if (completedRequest) Add(Event.Rejected); break;
                     case GuardStatus.Timeout: Add(Event.Timeout); break;
                     default: if (HasWarning) Add(Event.CheckManually); break;
                 }

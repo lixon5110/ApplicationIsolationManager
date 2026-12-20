@@ -82,3 +82,17 @@ if raw and plistlib.loads(raw) != {}:
 pids[0]="$!"
 sleep 2
 check_aim_activation "${pids[0]}" "Auto Quit edition" "local.aim.Manager.AutoQuit"
+"$auto/Contents/MacOS/SkydiveWeChatGuardAutoQuit" &
+duplicate=$!
+for retry in {1..20}; do
+    if ! kill -0 "$duplicate" 2>/dev/null; then break; fi
+    sleep 0.25
+done
+if kill -0 "$duplicate" 2>/dev/null; then
+    kill -TERM "$duplicate" 2>/dev/null || true
+    echo "A second Auto Quit instance remained running" >&2
+    exit 1
+fi
+wait "$duplicate"
+kill -0 "${pids[0]}"
+echo "Only the original Auto Quit instance remained active."

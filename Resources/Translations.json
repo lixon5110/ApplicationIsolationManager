@@ -427,7 +427,6 @@
   "第一步 · 选择要保护的微信": "Step 1 · Select WeChat to protect",
   "第二步 · 选择要退出的 Skydive": "Step 2 · Select Skydive to quit",
   "请先在应用名单中核实微信并添加拒绝规则。": "First verify WeChat in Apps and add a deny rule for it.",
-  "请核对两个发布者和安装位置。同时运行时将立即请求控制端退出，可能中断任务。": "Check both publishers and paths. If both apps are open, this immediately asks the controller to quit and may interrupt a task.",
   "请确认控制状态": "Check control",
   "选择本机已安装的微信。工具不会退出或操作微信。": "Choose your installed WeChat app. Guard will never quit or interact with WeChat.",
   "重新绑定…": "Bind again…",
@@ -457,5 +456,9 @@
   "请手动确认三件事": "Three things to check manually",
   "本页无法确认规则已生效、共享已结束或应用已隔离。": "This check cannot confirm that rules took effect, sharing stopped, or the app is isolated.",
   "查看配置": "View Configuration",
-  "完成": "Done"
+  "完成": "Done",
+  "核实身份中": "Verifying both apps",
+  "正在核实两个应用，尚未发送退出请求。": "Checking both apps. No quit request has been sent.",
+  "请核对两端发布者和路径。商店版可能由 Apple 签名，务必核实团队 ID。开启后可能立即中断控制端任务。": "Check both publishers and paths. App Store builds may be signed by Apple, so verify the Team IDs. Enabling this can interrupt a task immediately.",
+  "无法确认当前只有一个自动退出版在运行，本次只提供提醒。请退出其他副本后重新启动。": "Couldn’t confirm a single Auto Quit instance. Only reminders are available. Quit other copies and relaunch."
 }

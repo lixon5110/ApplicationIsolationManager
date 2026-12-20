@@ -9,12 +9,13 @@ struct PreflightReport {
         var binding: ControllerBinding?
         var attention: GuardPair.Fallback?
         var requested = false
+        var verifying = false
         var paused = false
         var overlap = false
         var needsRebind = false
     }
 
-    enum Control { case unavailable, pending, unresolved, candidate, watched, host, unseen }
+    enum Control { case unavailable, pending, verifying, unresolved, candidate, watched, host, unseen }
     enum Target { case damaged, conflicting, missing, unverified, selected, bound }
     enum File { case incomplete, checking, expired, unchecked, allowed, different, unverified, denied }
 
@@ -31,6 +32,8 @@ struct PreflightReport {
         needsRebind = state.needsRebind
         if state.paused || snapshot.state == .unavailable || state.attention == .inactive {
             control = .unavailable
+        } else if state.verifying {
+            control = .verifying
         } else if state.requested {
             control = .pending
         } else if let reason = state.attention, reason != .hostOnly && reason != .related {
@@ -104,6 +107,7 @@ struct PreflightReport {
 
     var controlText: String {
         switch control {
+        case .verifying: String(localized: "正在核实两个应用，尚未发送退出请求。")
         case .unavailable: String(localized: "暂时无法获取应用状态，请手动检查。")
         case .pending: String(localized: "已请求退出，尚未确认。请先停止控制。")
         case .unresolved: String(localized: "无法确认退出，请手动停止控制。")
@@ -162,7 +166,8 @@ struct PreflightView: View {
     private var report: PreflightReport {
         PreflightReport(snapshot: model.snapshot, policy: model.policy, confirmedIDs: model.confirmedIDs,
                         state: .init(binding: guardModel.binding, attention: guardModel.attention,
-                                     requested: guardModel.requested, paused: guardModel.isPaused,
+                                     requested: guardModel.requested, verifying: guardModel.verifying,
+                                     paused: guardModel.isPaused,
                                      overlap: guardModel.overlap, needsRebind: guardModel.needsRebind),
                         review: model.review?.report, checking: model.checkingFile,
                         expired: model.reviewExpiry != nil, damaged: model.damagedPreferences,

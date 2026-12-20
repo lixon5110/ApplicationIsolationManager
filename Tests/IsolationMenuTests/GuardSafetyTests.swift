@@ -25,9 +25,7 @@ private final class GuardSafetyScenario {
     }
 
     func makeModel() -> GuardModel {
-        let guardModel = GuardModel(settings: settings, canQuit: true,
-                                    uptime: { [weak self] in self?.elapsed ?? 0 }) {
-            [weak self] binding, instance in
+        let request: GuardModel.Request = { [weak self] binding, instance in
             guard let self else { return false }
             XCTAssertEqual(binding, self.binding)
             XCTAssertEqual(instance.chatPID, 701)
@@ -36,6 +34,8 @@ private final class GuardSafetyScenario {
             self.requests.append(instance.processID)
             return self.accepts
         }
+        let guardModel = GuardModel(settings: settings, canQuit: true,
+                                    uptime: { [weak self] in self?.elapsed ?? 0 }, request: request)
         guardModel.log = { [weak self] in self?.events.append($0) }
         return guardModel
     }
@@ -77,6 +77,45 @@ final class GuardSafetyTests: XCTestCase {
         XCTAssertEqual(d.requests, [801])
         d.scan(original, after: 1)
         XCTAssertEqual(d.requests, [801])
+        XCTAssertNotNil(d.model.attention)
+    }
+
+    @MainActor
+    func testNewlyConfirmedControllerCanActOnceAfterMismatchedHelperBinding() async throws {
+        let d = try scenario()
+        let helper = SignedApp(identifier: "example.Helper", executable: "SkydiveHelper",
+                               team: d.binding.controller.team, path: "/Applications/SkydiveHelper.app")
+        let previous = try XCTUnwrap(ControllerBinding(chat: d.binding.chat, controller: helper))
+        let desktop = DesktopModel(preferences: d.settings, readApps: { [d.chat(), d.controller()] },
+                                   guardController: d.model)
+        XCTAssertTrue(desktop.enableAutoQuit(previous))
+        XCTAssertNotNil(d.model.prompt)
+        XCTAssertTrue(d.requests.isEmpty)
+        d.model.dismiss()
+        d.elapsed += 40
+        XCTAssertTrue(desktop.enableAutoQuit(d.binding))
+        XCTAssertEqual(d.requests, [801])
+        XCTAssertNotNil(d.model.attention)
+
+        // This time the app actually declined. Changing modes must not retry it.
+        d.model.configure(.remind)
+        d.elapsed += 40
+        XCTAssertTrue(desktop.enableAutoQuit(d.binding))
+        XCTAssertEqual(d.requests, [801])
+    }
+
+    @MainActor
+    func testInitiallyUndatedControllerStaysManualAfterMetadataAndEnumerationRecover() async throws {
+        let d = try scenario()
+        d.model.configure(.quit, selected: d.binding)
+        d.scan([d.chat(), d.controller(dated: false)])
+        XCTAssertNotNil(d.model.prompt)
+        d.model.dismiss()
+        d.scan([d.chat(), d.controller()], after: 31)
+        XCTAssertTrue(d.requests.isEmpty)
+        d.scan([d.chat()], after: 2)
+        d.scan([d.chat(), d.controller()], after: 2)
+        XCTAssertTrue(d.requests.isEmpty)
         XCTAssertNotNil(d.model.attention)
     }
 
@@ -189,6 +228,26 @@ final class GuardSafetyTests: XCTestCase {
         d.model.dismiss()
         d.scan(front, after: 30)
         XCTAssertNil(d.model.prompt)
+        XCTAssertTrue(d.requests.isEmpty)
+    }
+
+    @MainActor
+    func testTransientMissingLaunchDateDoesNotLookLikeARestart() async throws {
+        let d = try scenario()
+        d.scan([d.chat(), d.controller()])
+        XCTAssertNotNil(d.model.prompt)
+        d.model.dismiss()
+        d.scan([d.chat(), d.controller(dated: false)], after: 1)
+        XCTAssertNil(d.model.prompt)
+        d.scan([d.chat(), d.controller()], after: 1)
+        XCTAssertNil(d.model.prompt)
+        XCTAssertEqual(d.events.filter { $0 == .guardPrompt }.count, 1)
+
+        let restarted = AppInfo(bundleID: d.binding.controller.identifier, executable: "Skydive",
+                                processID: 801, launchDate: d.launch.addingTimeInterval(1))
+        d.scan([d.chat(), restarted], after: 1)
+        XCTAssertNotNil(d.model.prompt)
+        XCTAssertEqual(d.events.filter { $0 == .guardPrompt }.count, 2)
         XCTAssertTrue(d.requests.isEmpty)
     }
 

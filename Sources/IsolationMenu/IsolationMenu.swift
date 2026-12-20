@@ -18,6 +18,7 @@ enum IsolationMenu {
 @MainActor
 final class AppDelegate: NSObject, NSApplicationDelegate {
     private var controller: MenuController?
+    private var owner: InstanceLease?
 
     static func useAccessoryPolicy() {
         if NSApp.activationPolicy() != .accessory {
@@ -27,7 +28,19 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         Self.useAccessoryPolicy()
-        let controller = MenuController(model: DesktopModel())
+        if SkydiveQuit.available {
+            do {
+                owner = try InstanceLease()
+            } catch InstanceLease.Failure.busy {
+                NSApp.terminate(nil)
+                return
+            } catch {
+                // Failure to establish single ownership disables quit actions.
+                owner = nil
+            }
+        }
+        let guardModel = GuardModel(settings: .standard, canQuit: SkydiveQuit.available && owner != nil)
+        let controller = MenuController(model: DesktopModel(guardController: guardModel))
         self.controller = controller
         NSApp.mainMenu = controller.applicationMenu()
         if CommandLine.arguments.contains("--settings") { controller.show(.preferences) }
