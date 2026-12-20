@@ -70,6 +70,35 @@ final class ReviewTests: XCTestCase {
         }
     }
 
+    func testMalformedUnrelatedValuesPreventAgreementOrInsertion() throws {
+        let fragment = try Policy().fragment()
+        for invalid in ["private = NOT_A_VALUE", "private = [1, bad]", "private = 2024-02-31",
+                        "private = \"bad\\q\"", "private = {flag = invalid}"] {
+            for suffix in ["", fragment] {
+                let data = Data((invalid + "\n" + suffix).utf8)
+                XCTAssertEqual(ConfigurationCheck.assessment(data, policy: Policy()), .init(.invalidFile))
+            }
+        }
+    }
+
+    func testNestingBudgetIgnoresQuotedValuesAndComments() throws {
+        let fragment = try Policy().fragment()
+        let open = String(repeating: "[", count: 256)
+        let dots = String(repeating: "key.", count: 256)
+        let valid = """
+        note = "quoted \\" \(open) \(dots)"
+        personal = '''\(open)
+        \(dots)'''
+        # \(open) \(dots)
+        """ + "\n" + fragment
+        XCTAssertEqual(ConfigurationCheck.inspect(Data(valid.utf8), policy: Policy()), .matches)
+        for deep in ["x=" + open + "0" + String(repeating: "]", count: 256), dots + "x=0",
+                     String(repeating: "x={", count: 128) + "a=1" + String(repeating: "}", count: 128)] {
+            let input = Data((deep + "\n" + fragment).utf8)
+            XCTAssertEqual(ConfigurationCheck.assessment(input, policy: Policy()), .init(.invalidFile))
+        }
+    }
+
     func testBoundedReadRejectsDirectoryAndFifoWithoutWaitingForAWriter() throws {
         let folder = try temporaryFolder()
         let pipe = folder.appendingPathComponent("config.toml")

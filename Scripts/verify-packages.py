@@ -1,9 +1,11 @@
 #!/usr/bin/env python3
 """Check release file names, guide links, signed-bundle contents and locales."""
 import argparse
+import hashlib
 import plistlib
 import re
 import struct
+import xml.etree.ElementTree as ET
 import zipfile
 from pathlib import Path
 
@@ -13,7 +15,10 @@ AUTO = APP + "-AutoQuit"
 TEST = APP + "-TestKit-arm64.zip"
 RELEASE = "https://github.com/lixon5110/ApplicationIsolationManager/releases/latest/download/"
 FILES = {f"{name}-arm64.{extension}" for name in (APP, AUTO) for extension in ("zip", "dmg")}
-FILES.update({TEST, APP + "-Source.zip", "SHA256SUMS.txt"})
+WINZIP = APP + "-Windows.zip"
+SETUP = APP + "-Windows-Setup.exe"
+WINDOWS = {WINZIP, SETUP, APP + "-Source.zip", "SHA256SUMS.txt"}
+FILES.update(WINDOWS | {TEST})
 
 
 def check(ok, message):
@@ -22,19 +27,21 @@ def check(ok, message):
 
 
 def guides():
-    for guide in (ROOT / "README.md", ROOT / "README.en.md"):
+    for guide in [folder / name for folder in (ROOT, ROOT / "Windows")
+                  for name in ("README.md", "README.en.md")]:
         text = guide.read_text(encoding="utf-8")
         links = re.findall(r"\]\(([^)\n]+(?:\(\))?)\)", text)
         downloads = {url.removeprefix(RELEASE) for url in links if url.startswith(RELEASE)}
-        check(downloads == FILES, f"Incorrect asset links in {guide.name} {downloads ^ FILES}")
+        expected = FILES if guide.parent == ROOT else WINDOWS
+        check(downloads == expected, f"Incorrect asset links in {guide} {downloads ^ expected}")
         for url in links:
             if url.startswith(("https://", "#")):
                 continue
             relative = Path(url.split("#")[0])
-            check(not relative.is_absolute() and ".." not in relative.parts and (ROOT / relative).is_file(),
-                  f"Broken local link in {guide.name} {url}")
+            check(not relative.is_absolute() and ".." not in relative.parts and (guide.parent / relative).is_file(),
+                  f"Broken local link in {guide} {url}")
         check("actions/runs/" not in text, "Use stable release downloads in the guides")
-    print("Both guides link to the complete release and their local files")
+    print("All four guides link to the expected downloads and local files")
 
 
 def safe_archive(archive):
@@ -42,7 +49,50 @@ def safe_archive(archive):
     check(len(archive.namelist()) == len(set(archive.namelist())), "Duplicate archive entry")
     for name in archive.namelist():
         path = Path(name)
-        check(not path.is_absolute() and ".." not in path.parts, "Unsafe entry")
+        check(not path.is_absolute() and ".." not in path.parts and "\\" not in name and ":" not in name,
+              "Unsafe entry")
+
+
+def windows(folder):
+    # The hosted build additionally compares every installed file to the build output
+    # and exercises signed-file checks, both installer languages and portable launch.
+    root = ROOT / "Windows"
+    prefix = APP + "/"
+    documents = {"README.md", "README.en.md", "BOUNDARIES.md", "Tomlyn-LICENSE.txt",
+                 "Examples/packaged.toml", "Examples/signed-desktop.toml", "Examples/strict.toml"}
+    binaries = {APP + ".exe", APP + ".exe.config", "Guard.Core.dll", "Tomlyn.dll"}
+    with zipfile.ZipFile(folder / WINZIP) as package:
+        safe_archive(package)
+        check(set(package.namelist()) == {prefix + n for n in documents | binaries},
+              "Unexpected Windows ZIP contents")
+        for name in documents:
+            data = package.read(prefix + name).replace(b"\r\n", b"\n")
+            check(data == (root / name).read_bytes().replace(b"\r\n", b"\n"), f"Stale Windows file {name}")
+        config = ET.fromstring(package.read(prefix + APP + ".exe.config"))
+        check(config.find("./startup/supportedRuntime").get("sku") == ".NETFramework,Version=v4.8",
+              "Unexpected Windows runtime")
+        exe = package.read(prefix + APP + ".exe")
+        for binary in (exe, package.read(prefix + "Guard.Core.dll"), package.read(prefix + "Tomlyn.dll"),
+                       (folder / SETUP).read_bytes()):
+            offset, = struct.unpack_from("<I", binary, 60)
+            check(binary.startswith(b"MZ") and binary[offset:offset + 4] == b"PE\0\0", "Invalid PE header")
+        manifest = (root / "Desktop/app.manifest").read_bytes().replace(b"\r\n", b"\n").strip()
+        check(manifest in exe.replace(b"\r\n", b"\n") and b'level="asInvoker" uiAccess="false"' in manifest,
+              "Missing or elevated Windows manifest")
+        for marker in (b"WinVerifyTrust", b"CloseMainWindow", b"QueryFullProcessImageNameW"):
+            check(marker in exe, f"Missing Windows verification or normal close path {marker!r}")
+        for marker in (b"TerminateProcess", b"SendInput", b"SetWindowsHookEx", b"CreateRemoteThread",
+                       b"WriteProcessMemory", b"GuardViewTest", b"RunFixture", b"LaunchTests", b"RenderTargetBitmap"):
+            check(marker not in exe, f"Unexpected Windows shipping symbol {marker!r}")
+    print("Windows ZIP, executable, user-level manifest, documentation and installer headers verified")
+
+
+def checksums(folder):
+    lines = (folder / "SHA256SUMS.txt").read_text(encoding="ascii").splitlines()
+    expected = [hashlib.sha256((folder / name).read_bytes()).hexdigest() + "  " + name
+                for name in sorted(FILES - {"SHA256SUMS.txt"})]
+    check(lines == expected, "Release checksums or filenames differ")
+    print(f"Verified {len(expected)} release checksums")
 
 
 def manager(folder, name):
@@ -105,12 +155,19 @@ def packages(folder):
             image.seek(-512, 2)
             check(image.read(4) == b"koly", "Missing UDIF disk image trailer")
     print("Both editions, languages, disk images and standard-only test kit verified")
+    if (folder / WINZIP).exists() or (folder / SETUP).exists() or (folder / "SHA256SUMS.txt").exists():
+        windows(folder)
+    if (folder / "SHA256SUMS.txt").exists():
+        checksums(folder)
 
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--artifacts", type=Path, help="Directory containing DMG and ZIP builds")
+    parser.add_argument("--windows", type=Path, help="Directory containing the Windows ZIP and installer")
     args = parser.parse_args()
     guides()
     if args.artifacts:
         packages(args.artifacts)
+    if args.windows:
+        windows(args.windows)

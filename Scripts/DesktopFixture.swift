@@ -96,6 +96,26 @@ final class DesktopFixture: NSObject, NSApplicationDelegate {
         shell.show(.preferences)
         try await capture(window, "native-general")
         guard shell.alerts?.panel == nil else { throw CocoaError(.executableLoad) }
+        shell.open(.preflight)
+        try await Task.sleep(for: .milliseconds(700))
+        guard model.showPreflight, let checklist = window.attachedSheet, checklist.isVisible else {
+            throw CocoaError(.executableLoad)
+        }
+        try record(checklist, "native-preflight")
+        model.showPreflight = false
+        try await Task.sleep(for: .milliseconds(500))
+        guard window.attachedSheet == nil else { throw CocoaError(.executableLoad) }
+        model.weChatGuard.setHostReminders(true)
+        apps.removeAll { $0.bundleID == "local.example.Skydive" }
+        apps.append(AppInfo(bundleID: "com.openai.chat", name: "ChatGPT"))
+        model.refresh()
+        try await Task.sleep(for: .milliseconds(400))
+        guard let hostAlert = shell.alerts?.panel, hostAlert.isVisible, !hostAlert.isKeyWindow,
+              model.weChatGuard.prompt == .hostOnly, !model.weChatGuard.requested else {
+            throw CocoaError(.executableLoad)
+        }
+        try record(hostAlert, "native-host")
+        model.weChatGuard.dismiss()
         shell.show(.rules)
         model.query = "no-such-application"
         try await capture(window, "native-empty")

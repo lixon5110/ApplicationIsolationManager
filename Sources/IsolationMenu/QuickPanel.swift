@@ -53,6 +53,15 @@ struct QuickPanel: View {
             GuardStatus(guardModel: model.weChatGuard, masked: model.maskNames) {
                 open(.page(.preferences))
             }
+            Button { open(.preflight) } label: {
+                HStack(spacing: 8) {
+                    Image(systemName: "checklist").frame(width: 28).accessibilityHidden(true)
+                    Text(model.maskNames ? String(localized: "打开前检查") : String(localized: "打开微信前检查"))
+                    Spacer()
+                    DisclosureMark()
+                }.padding(.horizontal, 8).frame(minHeight: 34)
+            }
+            .buttonStyle(PanelRowStyle())
             Button { open(.page(.export)) } label: {
                 HStack(spacing: 8) {
                     Image(systemName: "doc.text").frame(width: 28).accessibilityHidden(true)

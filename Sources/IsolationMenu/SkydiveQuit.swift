@@ -4,14 +4,11 @@ import IsolationCore
 import Security
 #endif
 
-/// The sandboxed shipping binary does not compile a termination call.
-/// The optional build runs as the logged-in user without a privilege helper.
-@MainActor
+/// Only the optional, non-sandboxed edition can ask an application to quit.
+/// Debug tests can exercise the checks but cannot dispatch a quit.
 enum SkydiveQuit {
-    /// Only the binding is stored after confirmation. The identity shown
-    /// to the user comes from the verified leaf certificate, never the app name.
-    struct Selection {
-        let binding: ControllerBinding
+    struct Selection: Sendable {
+        let identity: SignedApp
         let signer: String
     }
 
@@ -21,63 +18,153 @@ enum SkydiveQuit {
     static let available = false
     #endif
 
-    static func inspect(_ url: URL) -> Selection? {
+    /// User-initiated validation can read an entire app bundle. No app is launched.
+    static func inspect(_ url: URL, asChat: Bool = false) -> Selection? {
         #if AUTO_QUIT || DEBUG
-        guard url.isFileURL, url.pathExtension.lowercased() == "app",
-              let bundle = Bundle(url: url),
-              let identifier = bundle.bundleIdentifier,
-              let executable = bundle.executableURL?.lastPathComponent else { return nil }
+        guard let root = canonicalBundle(url) else { return nil }
         var code: SecStaticCode?
-        guard SecStaticCodeCreateWithPath(url as CFURL, [], &code) == errSecSuccess, let code else { return nil }
-        var data: CFDictionary?
-        let flags = SecCSFlags(rawValue: kSecCSSigningInformation)
-        guard SecCodeCopySigningInformation(code, flags, &data) == errSecSuccess,
-              let info = data as? [String: Any],
-              let team = info[kSecCodeInfoTeamIdentifier as String] as? String,
-              let binding = ControllerBinding(identifier: identifier, executable: executable, team: team),
-              let expected = requirement(for: binding),
-              SecStaticCodeCheckValidity(code, [], expected) == errSecSuccess,
-              let certificates = info[kSecCodeInfoCertificates as String] as? [SecCertificate],
+        guard SecStaticCodeCreateWithPath(root as CFURL, [], &code) == errSecSuccess, let code,
+              let preliminary = information(code),
+              let app = identity(preliminary, at: root, asChat: asChat),
+              let expected = requirement(for: app, asChat: asChat) else { return nil }
+
+        // Preliminary metadata only constructs a restrictive requirement. Show
+        // the signer only after validating the bundle and all architecture slices.
+        let flags = SecCSFlags(rawValue: kSecCSCheckAllArchitectures | kSecCSStrictValidate)
+        guard SecStaticCodeCheckValidity(code, flags, expected) == errSecSuccess,
+              let verified = information(code), identity(verified, at: root, asChat: asChat) == app,
+              let certificates = verified[kSecCodeInfoCertificates as String] as? [SecCertificate],
               let leaf = certificates.first, let summary = SecCertificateCopySubjectSummary(leaf) else { return nil }
         let signer = (summary as String).trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !signer.isEmpty, signer.rangeOfCharacter(from: .controlCharacters) == nil else { return nil }
-        return Selection(binding: binding, signer: signer)
+        guard !signer.isEmpty, signer.unicodeScalars.allSatisfy({
+            !CharacterSet.controlCharacters.contains($0) && !CharacterSet.newlines.contains($0)
+        }) else { return nil }
+        return Selection(identity: app, signer: signer)
         #else
         return nil
         #endif
     }
 
     #if AUTO_QUIT || DEBUG
-    private static func requirement(for binding: ControllerBinding) -> SecRequirement? {
-        guard binding.valid else { return nil }
-        // Binding permits only conservative ASCII IDs and a 10-character team ID.
-        let text = "anchor apple generic and identifier \"\(binding.identifier)\" " +
-            "and certificate leaf[subject.OU] = \"\(binding.team)\""
+    private static func localFile(_ url: URL) -> Bool {
+        let host = (url.host ?? "").lowercased()
+        return url.isFileURL && (host.isEmpty || host == "localhost")
+    }
+
+    /// Reject both visible and resolved nesting. A helper inside a host bundle
+    /// must never be presented as an independent app.
+    static func canonicalBundle(_ url: URL) -> URL? {
+        func standalone(_ location: URL) -> Bool {
+            location.pathExtension.lowercased() == "app" &&
+            !location.deletingLastPathComponent().pathComponents.contains { $0.lowercased().hasSuffix(".app") }
+        }
+        guard localFile(url), standalone(url),
+              let values = try? url.resourceValues(forKeys: [.isDirectoryKey, .isSymbolicLinkKey, .volumeIsLocalKey]),
+              values.isDirectory == true, values.isSymbolicLink == false, values.volumeIsLocal == true else { return nil }
+        let root = url.resolvingSymlinksInPath()
+        return standalone(root) ? root : nil
+    }
+
+    static func matchesMainExecutable(_ url: URL, of app: SignedApp) -> Bool {
+        guard localFile(url), url.lastPathComponent == app.executable,
+              url.resolvingSymlinksInPath().path == app.path + "/Contents/MacOS/" + app.executable,
+              let values = try? url.resourceValues(forKeys: [.isRegularFileKey, .isSymbolicLinkKey, .isExecutableKey])
+        else { return false }
+        return values.isRegularFile == true && values.isSymbolicLink == false && values.isExecutable == true
+    }
+
+    private static func information(_ code: SecStaticCode) -> [String: Any]? {
+        var data: CFDictionary?
+        let flags = SecCSFlags(rawValue: kSecCSSigningInformation)
+        guard SecCodeCopySigningInformation(code, flags, &data) == errSecSuccess else { return nil }
+        return data as? [String: Any]
+    }
+
+    private static func identity(_ info: [String: Any], at root: URL, asChat: Bool) -> SignedApp? {
+        guard let identifier = info[kSecCodeInfoIdentifier as String] as? String,
+              let team = info[kSecCodeInfoTeamIdentifier as String] as? String,
+              let plist = info[kSecCodeInfoPList as String] as? [String: Any],
+              plist["CFBundlePackageType"] as? String == "APPL",
+              plist["CFBundleIdentifier"] as? String == identifier,
+              let executable = plist["CFBundleExecutable"] as? String,
+              let image = info[kSecCodeInfoMainExecutable as String] as? URL else { return nil }
+        let app = SignedApp(identifier: identifier, executable: executable, team: team, path: root.path)
+        guard (asChat ? app.validWeChat : app.validController), matchesMainExecutable(image, of: app) else { return nil }
+        return app
+    }
+
+    static func requirement(for app: SignedApp, asChat: Bool) -> SecRequirement? {
+        // Only validated ASCII identifiers and ten-character team IDs may
+        // participate in the code requirement, including restored preferences.
+        guard asChat ? app.validWeChat : app.validController else { return nil }
+        let text = "anchor apple generic and identifier \"\(app.identifier)\" " +
+            "and certificate leaf[subject.OU] = \"\(app.team)\""
         var requirement: SecRequirement?
         guard SecRequirementCreateWithString(text as CFString, [], &requirement) == errSecSuccess else {
             return nil
         }
         return requirement
     }
+
+    static func validGuest(_ app: SignedApp, pid: Int32, asChat: Bool) -> Bool {
+        var guest: SecCode?
+        var installed: SecStaticCode?
+        let attributes = [kSecGuestAttributePid as String: NSNumber(value: pid)] as CFDictionary
+        guard let expected = requirement(for: app, asChat: asChat),
+              SecCodeCopyGuestWithAttributes(nil, attributes, [], &guest) == errSecSuccess, let guest,
+              SecCodeCheckValidity(guest, [], expected) == errSecSuccess,
+              SecCodeCopyStaticCode(guest, [], &installed) == errSecSuccess, let installed,
+              let metadata = information(installed),
+              identity(metadata, at: URL(fileURLWithPath: app.path, isDirectory: true), asChat: asChat) == app
+        else { return false }
+        return true
+    }
+
+    /// Count all apps with the identifier, including differently named copies.
+    /// A second instance cannot be discarded based on path or display name.
+    @MainActor
+    private static func instance(of app: SignedApp, pid: Int32, launched: Date,
+                                 in running: [NSRunningApplication]) -> NSRunningApplication? {
+        let candidates = running.filter {
+            !$0.isTerminated && $0.bundleIdentifier?.caseInsensitiveCompare(app.identifier) == .orderedSame
+        }
+        guard candidates.count == 1, let candidate = candidates.first, candidate.processIdentifier == pid,
+              candidate.bundleIdentifier == app.identifier, candidate.launchDate == launched,
+              let bundle = candidate.bundleURL, canonicalBundle(bundle)?.path == app.path,
+              let image = candidate.executableURL, matchesMainExecutable(image, of: app) else { return nil }
+        return candidate
+    }
+
+    @MainActor
+    private static func currentPair(_ binding: ControllerBinding, _ pair: ControllerInstance)
+        -> (chat: NSRunningApplication, controller: NSRunningApplication)? {
+        let running = NSWorkspace.shared.runningApplications
+        guard let chat = instance(of: binding.chat, pid: pair.chatPID, launched: pair.chatLaunched, in: running),
+              let target = instance(of: binding.controller, pid: pair.processID, launched: pair.launched, in: running),
+              !chat.isTerminated, !target.isTerminated else { return nil }
+        return (chat, target)
+    }
+
+    @MainActor
+    static func verifiedController(_ binding: ControllerBinding, instance pair: ControllerInstance)
+        -> NSRunningApplication? {
+        let ownPID = ProcessInfo.processInfo.processIdentifier
+        guard binding.valid, pair.chatPID > 1, pair.processID > 1, pair.chatPID != pair.processID,
+              pair.chatPID != ownPID, pair.processID != ownPID,
+              currentPair(binding, pair) != nil,
+              validGuest(binding.chat, pid: pair.chatPID, asChat: true),
+              validGuest(binding.controller, pid: pair.processID, asChat: false),
+              let checked = currentPair(binding, pair) else { return nil }
+        return checked.controller
+    }
     #endif
 
+    @MainActor
     static func request(_ binding: ControllerBinding, instance: ControllerInstance) -> Bool {
         #if AUTO_QUIT
-        guard available, binding.valid, instance.processID != ProcessInfo.processInfo.processIdentifier,
-              let running = NSRunningApplication(processIdentifier: instance.processID),
-              !running.isTerminated, running.launchDate == instance.launched,
-              running.bundleIdentifier == binding.identifier,
-              let url = running.bundleURL, let executable = running.executableURL,
-              executable.lastPathComponent == binding.executable,
-              Bundle(url: url)?.executableURL?.resolvingSymlinksInPath() == executable.resolvingSymlinksInPath(),
-              let expected = requirement(for: binding) else { return false }
-        var guest: SecCode?
-        let attributes = [kSecGuestAttributePid as String: NSNumber(value: instance.processID)] as CFDictionary
-        guard SecCodeCopyGuestWithAttributes(nil, attributes, [], &guest) == errSecSuccess,
-              let guest, SecCodeCheckValidity(guest, [], expected) == errSecSuccess,
-              !running.isTerminated, running.launchDate == instance.launched else { return false }
-        // A true return acknowledges dispatch only. The application can decline.
-        return running.terminate()
+        guard available, let target = verifiedController(binding, instance: instance) else { return false }
+        // A true return acknowledges dispatch only. The app may decline.
+        return target.terminate()
         #else
         return false
         #endif

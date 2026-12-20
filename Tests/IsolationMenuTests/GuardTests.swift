@@ -6,22 +6,38 @@ import XCTest
 @MainActor
 private final class GuardDesktop {
     let start = Date(timeIntervalSince1970: 55)
-    let chat = AppInfo(bundleID: Policy.exampleID, name: "微信")
+    let chat = AppInfo(bundleID: Policy.exampleID, name: "微信", executable: "WeChat",
+                       processID: 731, launchDate: Date(timeIntervalSince1970: 45))
     let host = AppInfo(bundleID: "example.Host", name: "Codex")
-    let selected = ControllerBinding(identifier: "example.Skydive", executable: "Skydive", team: "ABCDE12345")!
+    let selected = ControllerBinding(
+        chat: SignedApp(identifier: Policy.exampleID, executable: "WeChat",
+                        team: "ZYXWV98765", path: "/Applications/WeChat.app"),
+        controller: SignedApp(identifier: "example.Skydive", executable: "Skydive",
+                              team: "ABCDE12345", path: "/Applications/Skydive.app")
+    )!
+    private var elapsed: TimeInterval = 0
     var attempts = [Int32]()
     var log = [IsolationCore.Event]()
     var accepts = true
 
+    func at(_ seconds: TimeInterval) -> Date {
+        elapsed = seconds
+        return start.addingTimeInterval(seconds)
+    }
+
     func controller(_ pid: Int32 = 832) -> AppInfo {
-        AppInfo(bundleID: selected.identifier, name: "Skydive", executable: "Skydive",
+        AppInfo(bundleID: selected.controller.identifier, name: "Skydive", executable: "Skydive",
                 processID: pid, launchDate: start)
     }
 
     func makeGuard(_ settings: UserDefaults, canQuit: Bool = true, timeout: TimeInterval = 5) -> GuardModel {
-        let guardModel = GuardModel(settings: settings, canQuit: canQuit, timeoutInterval: timeout) {
+        let guardModel = GuardModel(settings: settings, canQuit: canQuit, timeoutInterval: timeout,
+                                    uptime: { [weak self] in self?.elapsed ?? 0 }) {
             [weak self] binding, instance in
             guard let self, binding == self.selected else { return false }
+            XCTAssertEqual(instance.chatPID, self.chat.processID)
+            XCTAssertEqual(instance.chatLaunched, self.chat.launchDate)
+            XCTAssertEqual(instance.launched, self.start)
             self.attempts.append(instance.processID)
             return self.accepts
         }
@@ -50,14 +66,14 @@ final class GuardTests: XCTestCase {
         XCTAssertEqual(guardModel.prompt, .instruction)
         guardModel.dismiss()
         for seconds in 1...12 {
-            guardModel.update(overlap, policy: Policy(), now: d.start + Double(seconds))
+            guardModel.update(overlap, policy: Policy(), now: d.at(Double(seconds)))
         }
         XCTAssertNil(guardModel.prompt)
         XCTAssertEqual(d.log, [.guardPrompt])
         for app in [d.controller(), d.chat] {
-            guardModel.update([app], policy: Policy(), now: d.start)
+            guardModel.update([app], policy: Policy(), now: d.at(12))
             XCTAssertNil(guardModel.prompt)
-            guardModel.update(overlap, policy: Policy(), now: d.start)
+            guardModel.update(overlap, policy: Policy(), now: d.at(12))
             XCTAssertEqual(guardModel.prompt, .instruction)
         }
         XCTAssertEqual(d.log, [.guardPrompt, .guardPrompt, .guardPrompt])
@@ -69,7 +85,8 @@ final class GuardTests: XCTestCase {
         let d = GuardDesktop()
         let settings = try preferences()
         let active = d.makeGuard(settings)
-        active.configure(.quit, selected: d.selected)
+        let desktop = DesktopModel(preferences: settings, readApps: { [d.chat] }, guardController: active)
+        XCTAssertTrue(desktop.enableAutoQuit(d.selected))
         XCTAssertEqual(d.makeGuard(settings).binding, d.selected)
         let standard = d.makeGuard(settings, canQuit: false)
         XCTAssertNil(standard.binding)
@@ -88,8 +105,10 @@ final class GuardTests: XCTestCase {
         XCTAssertNil(d.makeGuard(settings).binding)
         XCTAssertEqual(d.makeGuard(settings).mode, .observe)
         settings.set("quit", forKey: "guard.mode.v1")
-        settings.set(Data("bad".utf8), forKey: "guard.selected-app.v1")
-        XCTAssertEqual(d.makeGuard(settings).mode, .remind)
+        settings.set(Data("bad".utf8), forKey: "guard.selected-pair.v2")
+        let damaged = d.makeGuard(settings)
+        XCTAssertEqual(damaged.mode, .remind)
+        XCTAssertTrue(damaged.needsRebind)
     }
 
     @MainActor
@@ -104,20 +123,20 @@ final class GuardTests: XCTestCase {
         XCTAssertTrue(guardModel.requested)
         XCTAssertNil(guardModel.prompt)
         XCTAssertEqual(d.log.last, .quitRequested)
-        guardModel.update(all, policy: Policy(), now: d.start + 1)
+        guardModel.update(all, policy: Policy(), now: d.at(1))
         XCTAssertEqual(d.attempts, [832])
-        guardModel.update([d.chat, d.host], policy: Policy(), now: d.start + 2)
+        guardModel.update([d.chat, d.host], policy: Policy(), now: d.at(2))
         XCTAssertFalse(guardModel.requested)
         XCTAssertEqual(d.log.last, .controllerNoLongerListed)
         XCTAssertFalse(guardModel.overlap)
-        guardModel.update([d.chat, d.controller(849)], policy: Policy(), now: d.start + 3)
+        guardModel.update([d.chat, d.controller(849)], policy: Policy(), now: d.at(3))
         XCTAssertEqual(guardModel.prompt, .cooldown)
         XCTAssertEqual(d.attempts, [832])
-        guardModel.update([d.chat, d.controller(850)], policy: Policy(), now: d.start + 31)
+        guardModel.update([d.chat, d.controller(850)], policy: Policy(), now: d.at(31))
         XCTAssertEqual(d.attempts, [832, 850])
         guardModel.configure(.observe)
         XCTAssertFalse(guardModel.requested)
-        guardModel.update([d.chat, d.controller(851)], policy: Policy(), now: d.start + 62)
+        guardModel.update([d.chat, d.controller(851)], policy: Policy(), now: d.at(62))
         XCTAssertEqual(d.attempts, [832, 850])
     }
 
@@ -130,15 +149,15 @@ final class GuardTests: XCTestCase {
         guardModel.update([d.chat, d.controller()], policy: Policy(), now: d.start)
         XCTAssertEqual(guardModel.prompt, .rejected)
         guardModel.dismiss()
-        guardModel.update([d.chat, d.controller()], policy: Policy(), now: d.start + 90)
+        guardModel.update([d.chat, d.controller()], policy: Policy(), now: d.at(90))
         XCTAssertNil(guardModel.prompt)
         XCTAssertEqual(d.attempts, [832])
         d.accepts = true
-        guardModel.update([d.chat, d.controller(844)], policy: Policy(), now: d.start + 91)
+        guardModel.update([d.chat, d.controller(844)], policy: Policy(), now: d.at(91))
         try await Task.sleep(for: .milliseconds(200))
         XCTAssertEqual(guardModel.prompt, .notConfirmed)
         XCTAssertFalse(guardModel.requested)
-        guardModel.update([d.chat, d.controller(845)], policy: Policy(), now: d.start + 122)
+        guardModel.update([d.chat, d.controller(845)], policy: Policy(), now: d.at(122))
         guardModel.configure(.observe)
         try await Task.sleep(for: .milliseconds(200))
         XCTAssertNil(guardModel.prompt)
@@ -160,15 +179,15 @@ final class GuardTests: XCTestCase {
         model.preview()
         XCTAssertEqual(model.prompt, .preview)
         model.dismiss()
-        model.update(apps, policy: Policy(), now: d.start + 60)
+        model.update(apps, policy: Policy(), now: d.at(60))
         XCTAssertEqual(model.attention, .rejected)
         XCTAssertEqual(d.attempts, [832])
-        model.update([d.chat], policy: Policy(), now: d.start + 61)
+        model.update([d.chat], policy: Policy(), now: d.at(61))
         XCTAssertNil(model.attention)
-        model.update([d.chat, d.controller(987)], policy: Policy(), now: d.start + 62)
+        model.update([d.chat, d.controller(987)], policy: Policy(), now: d.at(62))
         XCTAssertEqual(model.attention, .rejected)
         model.configure(.remind)
-        model.update(apps, policy: Policy(), now: d.start + 63)
+        model.update(apps, policy: Policy(), now: d.at(63))
         XCTAssertNil(model.attention)
         XCTAssertEqual(model.prompt, .instruction)
         XCTAssertEqual(d.attempts, [832, 987])
@@ -178,13 +197,24 @@ final class GuardTests: XCTestCase {
     func testStartupWithOverlapRequiresIntactLocalRule() async throws {
         let settings = try preferences()
         let d = GuardDesktop()
-        let guardModel = d.makeGuard(settings)
-        guardModel.configure(.quit, selected: d.selected)
+        let first = DesktopModel(preferences: settings, readApps: { [d.chat] },
+                                 guardController: d.makeGuard(settings))
+        XCTAssertTrue(first.enableAutoQuit(d.selected))
         settings.set(Data("damaged".utf8), forKey: "application-isolation.policy.v1")
+        let guardModel = d.makeGuard(settings)
         let model = DesktopModel(preferences: settings, readApps: { [d.controller(), d.chat] },
                                  guardController: guardModel)
         XCTAssertTrue(model.damagedPreferences)
-        XCTAssertEqual(guardModel.prompt, .unverifiedChat)
+        XCTAssertEqual(guardModel.mode, .remind)
+        XCTAssertTrue(guardModel.needsRebind)
+        XCTAssertNotNil(guardModel.prompt)
+        XCTAssertFalse(model.enableAutoQuit(d.selected))
+        XCTAssertTrue(d.attempts.isEmpty)
+        model.resetPreferences()
+        XCTAssertFalse(model.damagedPreferences)
+        XCTAssertEqual(guardModel.mode, .remind)
+        XCTAssertNil(guardModel.binding)
+        XCTAssertEqual(d.makeGuard(settings).mode, .remind)
         XCTAssertTrue(d.attempts.isEmpty)
         guardModel.configure(.remind)
         XCTAssertEqual(guardModel.prompt, .instruction)
@@ -192,9 +222,119 @@ final class GuardTests: XCTestCase {
         XCTAssertNil(guardModel.prompt)
         XCTAssertNil(guardModel.binding)
         let log = model.journalText(for: nil)
-        for text in ["微信", "Skydive", "ABCDE12345", "example.Skydive", Policy.exampleID] {
+        for text in ["微信", "Skydive", "ABCDE12345", "ZYXWV98765", "example.Skydive",
+                     Policy.exampleID, "/Applications/"] {
             XCTAssertFalse(log.contains(text))
         }
+    }
+
+    @MainActor
+    func testMissingPolicyOrLegacyControllerOnlyBindingRequiresReconfirmation() async throws {
+        let d = GuardDesktop()
+        for legacy in [false, true] {
+            let settings = try preferences()
+            if legacy {
+                let old = #"{"identifier":"example.Skydive","executable":"Skydive","team":"ABCDE12345"}"#
+                settings.set(try Policy().encoded(), forKey: "application-isolation.policy.v1")
+                settings.set("quit", forKey: "guard.mode.v1")
+                settings.set(Data(old.utf8), forKey: "guard.selected-app.v1")
+            } else {
+                let first = DesktopModel(preferences: settings, readApps: { [d.chat] },
+                                         guardController: d.makeGuard(settings))
+                XCTAssertTrue(first.enableAutoQuit(d.selected))
+                XCTAssertNotNil(settings.data(forKey: "application-isolation.policy.v1"))
+                settings.removeObject(forKey: "application-isolation.policy.v1")
+            }
+            let guardModel = d.makeGuard(settings)
+            let model = DesktopModel(preferences: settings, readApps: { [d.chat, d.controller()] },
+                                     guardController: guardModel)
+            model.refresh()
+            XCTAssertEqual(guardModel.mode, .remind)
+            XCTAssertTrue(guardModel.needsRebind)
+            XCTAssertNil(guardModel.binding)
+            XCTAssertNotNil(guardModel.prompt)
+            XCTAssertTrue(d.attempts.isEmpty)
+        }
+    }
+
+    @MainActor
+    func testRemovingAndUndoingChatRuleCannotRestoreQuitConsent() async throws {
+        let d = GuardDesktop()
+        let settings = try preferences()
+        let guardModel = d.makeGuard(settings)
+        let desktop = TestDesktop()
+        desktop.apps = [d.chat]
+        let model = DesktopModel(preferences: settings, readApps: { desktop.apps },
+                                 guardController: guardModel)
+        XCTAssertTrue(model.enableAutoQuit(d.selected))
+        XCTAssertEqual(guardModel.mode, .quit)
+        model.remove(Policy.exampleID)
+        XCTAssertEqual(guardModel.mode, .remind)
+        XCTAssertFalse(model.enableAutoQuit(d.selected))
+        desktop.apps.append(d.controller())
+        model.refresh()
+        model.undoRemoval()
+        XCTAssertTrue(model.policy.identifiers(.deny).contains(Policy.exampleID))
+        XCTAssertEqual(d.makeGuard(settings).mode, .remind)
+        XCTAssertTrue(d.attempts.isEmpty)
+
+        // Only a new, explicit confirmation can act on the existing overlap.
+        XCTAssertTrue(model.enableAutoQuit(d.selected))
+        XCTAssertEqual(d.attempts, [832])
+        guardModel.configure(.remind)
+        desktop.apps = [d.chat, d.controller(833)]
+        model.refresh()
+        XCTAssertEqual(d.attempts, [832])
+        XCTAssertNil(d.makeGuard(settings).binding)
+    }
+
+    @MainActor
+    func testResetRevokesAnIntactBindingBeforeCheckingNewOverlap() async throws {
+        let d = GuardDesktop()
+        let settings = try preferences()
+        let desktop = TestDesktop()
+        desktop.apps = [d.chat]
+        let model = DesktopModel(preferences: settings, readApps: { desktop.apps },
+                                 guardController: d.makeGuard(settings))
+        XCTAssertTrue(model.enableAutoQuit(d.selected))
+        desktop.apps.append(d.controller())
+        model.resetPreferences()
+        XCTAssertEqual(model.weChatGuard.mode, .remind)
+        XCTAssertTrue(model.weChatGuard.needsRebind)
+        XCTAssertNotNil(model.weChatGuard.prompt)
+        XCTAssertNil(d.makeGuard(settings).binding)
+        XCTAssertTrue(d.attempts.isEmpty)
+    }
+
+    @MainActor
+    func testRestoredPairWaitsForSessionDisplayAndSystemToResume() async throws {
+        let d = GuardDesktop()
+        let settings = try preferences()
+        let desktop = TestDesktop()
+        desktop.apps = [d.chat]
+        let first = DesktopModel(preferences: settings, readApps: { desktop.apps },
+                                 guardController: d.makeGuard(settings))
+        XCTAssertTrue(first.enableAutoQuit(d.selected))
+        let model = DesktopModel(preferences: settings, readApps: { desktop.apps },
+                                 guardController: d.makeGuard(settings))
+        let guardModel = model.weChatGuard
+        XCTAssertEqual(guardModel.mode, .quit)
+        XCTAssertFalse(guardModel.needsRebind)
+        model.workspaceChanged(NSWorkspace.sessionDidResignActiveNotification)
+        model.workspaceChanged(NSWorkspace.screensDidSleepNotification)
+        model.workspaceChanged(NSWorkspace.willSleepNotification)
+        desktop.apps.append(d.controller())
+        model.refresh()
+        XCTAssertTrue(guardModel.isPaused)
+        XCTAssertFalse(model.enableAutoQuit(d.selected))
+        model.workspaceChanged(NSWorkspace.didWakeNotification)
+        model.workspaceChanged(NSWorkspace.sessionDidBecomeActiveNotification)
+        XCTAssertTrue(guardModel.isPaused)
+        XCTAssertTrue(d.attempts.isEmpty)
+        model.workspaceChanged(NSWorkspace.screensDidWakeNotification)
+        XCTAssertFalse(guardModel.isPaused)
+        XCTAssertEqual(d.attempts, [832])
+        guardModel.configure(.observe)
     }
 
     @MainActor

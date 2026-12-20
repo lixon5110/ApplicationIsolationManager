@@ -45,6 +45,75 @@ final class ConfigurationTests: XCTestCase {
         XCTAssertEqual(ConfigurationCheck.inspect(Data([255]), policy: Policy()), .invalidFile)
     }
 
+    func testScalarOrArrayCannotSupplyRulesFromParentTable() {
+        let decision = "'com.tencent.xinWeChat' = 'deny'"
+        for wrong in ["false", "1", "'bad'", "[]", "[{}]"] {
+            for input in [
+                "computer_use = \(wrong)\n[macos.bundle_ids]\n" + decision,
+                "[computer_use]\nmacos = \(wrong)\n[computer_use.bundle_ids]\n" + decision,
+                "[computer_use.macos]\nbundle_ids = \(wrong)\n" + decision,
+                "computer_use.macos = \(wrong)",
+                "computer_use = \(wrong)"
+            ] {
+                let report = ConfigurationCheck.assessment(Data(input.utf8), policy: Policy())
+                XCTAssertEqual(report, ConfigurationReview(.invalidFile), input)
+            }
+        }
+    }
+
+    func testInvalidComputerUseFieldsCannotAccompanyAMatchingRule() throws {
+        let valid = try Policy().fragment()
+        for invalid in [
+            "computer_use.default_app_acess='deny'", "computer_use.default_app_access=true",
+            "computer_use.default_app_access='ask'", "computer_use.macos.bundle_id={}",
+            "computer_use.macos.always_allowed_app_ids=[]", "computer_use.windows=false",
+            "computer_use.windows.aumids=[]", "computer_use.windows.aumids.'Example!App'='ask'",
+            "computer_use.windows.exe=[]", "computer_use.windows.exes={}",
+            "computer_use.windows.exes=[true]", "computer_use.windows.exes=[{access='deny'}]",
+            "computer_use.windows.always_allowed_app_ids=true",
+            "computer_use.windows.always_allowed_app_ids=['chat.exe', false]"
+        ] {
+            XCTAssertEqual(check(invalid + "\n" + valid), .invalidFile, invalid)
+        }
+        let exe = "[[computer_use.windows.exes]]\npublisher_name='CN=Example'\nproduct_name='Chat'\n"
+        for invalid in ["access='other'", "access='deny'\nbinary_name=4", "access='allow'\nunknown=false"] {
+            XCTAssertEqual(check(valid + exe + invalid), .invalidFile, invalid)
+        }
+    }
+
+    func testWindowsRulesAndSavedApprovalsNeverStandInForMacRules() throws {
+        let windows = """
+        [computer_use.windows]
+        always_allowed_app_ids = ["Chat.exe", "Example_123456789abcd!Chat"]
+        [computer_use.windows.aumids]
+        "Example_123456789abcd!Chat" = "allow"
+        [[computer_use.windows.exes]]
+        publisher_name = "CN=Example"
+        product_name = "Editor"
+        binary_name = "Editor.exe"
+        access = "allow"
+        """ + "\n"
+        let inline = """
+        [computer_use.windows]
+        always_allowed_app_ids = []
+        aumids = {}
+        exes = [{publisher_name='CN=Example',product_name='Chat',access='deny'}]
+        """ + "\n"
+        var strict = Policy()
+        strict.restrictOthers = true
+        try strict.add(Rule("local.Control", .allow))
+        for settings in [windows, inline] {
+            let report = ConfigurationCheck.assessment(Data(settings.utf8), policy: Policy())
+            XCTAssertEqual(report.result, .missingRule)
+            XCTAssertEqual(report.addition?.placement, .endOfFile)
+            XCTAssertFalse(String(describing: report).contains("Example"))
+            XCTAssertEqual(check(settings + (try Policy().fragment())), .matches)
+            XCTAssertEqual(check((try strict.fragment()) + settings, strict), .matches)
+        }
+        let full = "computer_use={macos={bundle_ids={'com.tencent.xinWeChat'='deny'}}}"
+        XCTAssertEqual(check(full), .matches)
+    }
+
     func testStrictDefaultsAndExtraAllow() throws {
         var strict = Policy()
         strict.restrictOthers = true

@@ -3,100 +3,247 @@ import XCTest
 @testable import IsolationCore
 
 final class GuardPairTests: XCTestCase {
-    let when = Date(timeIntervalSince1970: 40)
-    let target = AppInfo(bundleID: Policy.exampleID, executable: "WeChat")
-    let binding = ControllerBinding(identifier: "example.Skydive", executable: "Skydive", team: "ABCDE12345")!
-    var controller: AppInfo {
-        AppInfo(bundleID: binding.identifier, executable: binding.executable, processID: 840, launchDate: when)
+    private let chatStart = Date(timeIntervalSince1970: 20)
+    private let controllerStart = Date(timeIntervalSince1970: 40)
+    private let binding = ControllerBinding(
+        chat: SignedApp(identifier: Policy.exampleID, executable: "WeChat",
+                        team: "ABCDE12345", path: "/Applications/WeChat.app"),
+        controller: SignedApp(identifier: "example.Skydive", executable: "Skydive",
+                              team: "ZYXWV98765", path: "/Applications/Skydive.app")
+    )!
+
+    private var target: AppInfo {
+        AppInfo(bundleID: binding.chat.identifier, executable: binding.chat.executable,
+                processID: 410, launchDate: chatStart)
+    }
+
+    private var controller: AppInfo {
+        AppInfo(bundleID: binding.controller.identifier, executable: binding.controller.executable,
+                processID: 840, launchDate: controllerStart)
+    }
+
+    private func plan(_ apps: [AppInfo], policy: Policy = Policy()) -> GuardPair.Plan {
+        GuardPair(apps, policy: policy, binding: binding).plan(mode: .quit, binding: binding)
     }
 
     func testLaunchOrderNeverChangesAction() {
         for apps in [[target, controller], [controller, target]] {
-            let pair = GuardPair(apps, policy: Policy())
+            let pair = GuardPair(apps, policy: Policy(), binding: binding)
             XCTAssertTrue(pair.overlap)
             XCTAssertTrue(pair.hasExactChat)
             XCTAssertEqual(pair.plan(mode: .observe, binding: binding), .idle)
             XCTAssertEqual(pair.plan(mode: .remind, binding: binding), .prompt(.instruction))
             XCTAssertEqual(pair.plan(mode: .quit, binding: nil), .prompt(.unbound))
             XCTAssertEqual(pair.plan(mode: .quit, binding: binding),
-                           .quit(binding, .init(processID: 840, launched: when)))
+                           .quit(binding, .init(processID: 840, launched: controllerStart,
+                                                chatPID: 410, chatLaunched: chatStart)))
+        }
+        XCTAssertEqual(plan([]), .idle)
+        XCTAssertEqual(plan([target]), .idle)
+        XCTAssertEqual(plan([controller]), .idle)
+    }
+
+    func testRestartOfEitherAppRequiresANewIdentityEvenIfPIDIsReused() {
+        let original = plan([target, controller])
+        let originalKeys = GuardPair([target, controller], policy: Policy(), binding: binding).riskKeys
+        let launches: [(Int32, Date, Int32, Date)] = [
+            (411, chatStart, 840, controllerStart),
+            (410, chatStart.addingTimeInterval(0.001), 840, controllerStart),
+            (410, chatStart, 841, controllerStart),
+            (410, chatStart, 840, controllerStart.addingTimeInterval(0.001))
+        ]
+        for (chatPID, chatLaunch, pid, launch) in launches {
+            let chat = AppInfo(bundleID: binding.chat.identifier, executable: binding.chat.executable,
+                               processID: chatPID, launchDate: chatLaunch)
+            let app = AppInfo(bundleID: binding.controller.identifier, executable: binding.controller.executable,
+                              processID: pid, launchDate: launch)
+            let next = plan([chat, app])
+            XCTAssertNotEqual(next, original)
+            XCTAssertNotEqual(GuardPair([chat, app], policy: Policy(), binding: binding).riskKeys, originalKeys)
+            XCTAssertEqual(next, .quit(binding, .init(processID: pid, launched: launch,
+                                                       chatPID: chatPID, chatLaunched: chatLaunch)))
         }
     }
 
-    func testHostAndSimilarNamesNeverTriggerSkydiveSpecificAction() {
-        for name in ["Codex", "ChatGPT", "Codex Computer Use", "Skydive Notes", "SkydiveWeChatGuard",
-                     "Skydive Guard for WeChat", "Skydive 微信守护", "Skydive Helper (Renderer)"] {
-            let app = AppInfo(bundleID: "example.Host", name: name)
-            let pair = GuardPair([target, app], policy: Policy())
-            XCTAssertFalse(pair.overlap, name)
+    func testHostsCanOnlyWarnWhenEnabledAndComputerUseOnlyPrompts() {
+        for host in [AppInfo(bundleID: nil, executable: "Codex"), AppInfo(bundleID: nil, name: "ChatGPT"),
+                     AppInfo(bundleID: "com.openai.codex"), AppInfo(bundleID: "com.openai.chatgpt")] {
+            let pair = GuardPair([target, host], policy: Policy(), binding: binding)
             XCTAssertEqual(pair.plan(mode: .quit, binding: binding), .idle)
+            XCTAssertEqual(pair.plan(mode: .observe, binding: binding, includeHosts: true), .idle)
+            XCTAssertEqual(pair.plan(mode: .quit, binding: binding, includeHosts: true), .prompt(.hostOnly))
+        }
+        let related = AppInfo(bundleID: "example.Agent", name: "Codex Computer Use")
+        XCTAssertEqual(plan([target, related]), .prompt(.related))
+        XCTAssertEqual(plan([related]), .idle)
+    }
+
+    func testUserRulesAloneCannotMakeAnApplicationEligibleForQuit() throws {
+        var policy = Policy()
+        try policy.add(Rule("example.OtherAgent", .observer))
+        try policy.add(Rule("example.OtherTarget", .deny))
+        let observer = AppInfo(bundleID: "example.OtherAgent", executable: "Other", processID: 840,
+                               launchDate: controllerStart)
+        let denied = AppInfo(bundleID: "example.OtherTarget", executable: "Other", processID: 410,
+                             launchDate: chatStart)
+        XCTAssertEqual(plan([target, observer], policy: policy), .prompt(.related))
+        XCTAssertEqual(plan([denied, controller], policy: policy), .prompt(.related))
+        XCTAssertEqual(plan([denied, observer], policy: policy), .prompt(.related))
+        let similarlyNamed = AppInfo(bundleID: "example.OtherTarget", executable: "WeChat",
+                                     processID: 410, launchDate: chatStart)
+        XCTAssertEqual(plan([similarlyNamed, controller], policy: policy), .prompt(.ambiguous))
+    }
+
+    func testSimilarNamesAndSingleProcessesCannotCreateAConflict() {
+        for name in ["Skydive Notes", "SkydiveWeChatGuard", "Skydive Guard for WeChat",
+                     "Skydive 微信守护", "Skydive Helper (Renderer)"] {
+            let app = AppInfo(bundleID: "example.Host", name: name)
+            XCTAssertEqual(plan([target, app]), .idle, name)
         }
         let single = AppInfo(bundleID: Policy.exampleID, name: "Skydive")
         XCTAssertFalse(GuardPair([single], policy: Policy()).overlap)
     }
 
-    func testLooseNamesCanOnlyWarnUntilWeChatIDMatchesLocalDenial() throws {
-        let weChat = AppInfo(bundleID: "local.Variant", name: "微信")
-        for app in [weChat, AppInfo(bundleID: nil, name: "WeChat"),
-                    AppInfo(bundleID: Policy.exampleID.lowercased())] {
-            let pair = GuardPair([app, controller], policy: Policy())
-            XCTAssertTrue(pair.overlap)
-            XCTAssertEqual(pair.plan(mode: .quit, binding: binding), .prompt(.unverifiedChat))
+    func testLooseNamesAndMissingDenyCannotAuthorizeQuit() throws {
+        for app in [AppInfo(bundleID: "local.Variant", name: "微信"),
+                    AppInfo(bundleID: nil, name: "WeChat"),
+                    AppInfo(bundleID: Policy.exampleID.lowercased(), executable: "WeChat")] {
+            XCTAssertEqual(plan([app, controller]), .prompt(.unverifiedChat))
         }
         var policy = Policy()
-        try policy.add(Rule("local.Variant", .deny))
-        XCTAssertTrue(GuardPair([weChat, controller], policy: policy).hasExactChat)
         policy.remove(Policy.exampleID)
-        XCTAssertEqual(GuardPair([target, controller], policy: policy).plan(mode: .quit, binding: binding),
-                       .prompt(.unverifiedChat))
+        XCTAssertEqual(plan([target, controller], policy: policy), .prompt(.unverifiedChat))
+        try policy.add(Rule("local.Variant", .deny))
+        try policy.add(Rule(Policy.exampleID, .allow))
+        XCTAssertEqual(plan([target, controller], policy: policy), .prompt(.unverifiedChat))
     }
 
-    func testAmbiguousOrUnverifiedProcessNeverGetsAQuit() {
-        let uncertain = [
-            AppInfo(bundleID: binding.identifier, name: "Skydive", executable: "Codex", processID: 840, launchDate: when),
-            AppInfo(bundleID: binding.identifier, executable: "Skydive", processID: 1, launchDate: when),
-            AppInfo(bundleID: binding.identifier, executable: "Skydive", processID: 840),
-            AppInfo(bundleID: binding.identifier, executable: "Skydive", launchDate: when),
-            AppInfo(bundleID: "example.Other", executable: "Skydive", processID: 840, launchDate: when)
-        ]
-        for candidate in uncertain {
-            let pair = GuardPair([target, candidate], policy: Policy())
-            XCTAssertEqual(pair.plan(mode: .quit, binding: binding), .prompt(.ambiguous))
+    func testMissingOrInvalidProcessIdentityOnEitherSidePreventsQuit() {
+        let incomplete: [(Int32?, Date?)] = [(nil, chatStart), (-1, chatStart), (0, chatStart),
+                                            (1, chatStart), (900, nil)]
+        for (pid, launch) in incomplete {
+            let app = AppInfo(bundleID: binding.controller.identifier, executable: binding.controller.executable,
+                              processID: pid, launchDate: launch)
+            let chat = AppInfo(bundleID: binding.chat.identifier, executable: binding.chat.executable,
+                               processID: pid, launchDate: launch)
+            XCTAssertEqual(plan([target, app]), .prompt(.ambiguous))
+            XCTAssertEqual(plan([chat, controller]), .prompt(.ambiguous))
         }
-        let duplicate = GuardPair([target, controller, controller], policy: Policy())
-        XCTAssertEqual(duplicate.plan(mode: .quit, binding: binding), .prompt(.ambiguous))
+        let samePID = AppInfo(bundleID: binding.controller.identifier, executable: binding.controller.executable,
+                              processID: target.processID, launchDate: controllerStart)
+        XCTAssertEqual(plan([target, samePID]), .prompt(.ambiguous))
     }
 
-    func testControllerIdentityIsNarrowAndRecheckedAfterDecoding() throws {
+    func testBoundBundleWithDifferentExecutableCannotDisappearOrBeTargeted() {
+        for name in ["Codex", "UpdatedProgram"] {
+            let changed = AppInfo(bundleID: binding.controller.identifier, executable: name,
+                                  processID: 840, launchDate: controllerStart)
+            XCTAssertEqual(plan([target, changed]), .prompt(.changed))
+        }
+        let changedChat = AppInfo(bundleID: binding.chat.identifier, executable: "OtherChat",
+                                  processID: 410, launchDate: chatStart)
+        XCTAssertEqual(plan([changedChat, controller]), .prompt(.changed))
+    }
+
+    func testMultipleInstancesAndAdditionalControllersOnlyPrompt() throws {
+        let secondChat = AppInfo(bundleID: binding.chat.identifier, executable: binding.chat.executable,
+                                 processID: 411, launchDate: chatStart)
+        let secondController = AppInfo(bundleID: binding.controller.identifier, executable: binding.controller.executable,
+                                       processID: 841, launchDate: controllerStart)
+        for other in [secondChat, secondController, AppInfo(bundleID: nil, name: "Skydive Helper")] {
+            XCTAssertEqual(plan([target, other, controller]), .prompt(.ambiguous))
+        }
+        let helper = SignedApp(identifier: "example.SkydiveHelper", executable: "SkydiveHelper",
+                               team: binding.controller.team, path: "/Applications/SkydiveHelper.app")
+        let otherBinding = try XCTUnwrap(ControllerBinding(chat: binding.chat, controller: helper))
+        let other = AppInfo(bundleID: helper.identifier, executable: helper.executable,
+                            processID: 839, launchDate: controllerStart)
+        for selected in [binding, otherBinding] {
+            let pair = GuardPair([target, controller, other], policy: Policy(), binding: selected)
+            XCTAssertEqual(pair.plan(mode: .quit, binding: selected), .prompt(.ambiguous))
+        }
+        let onlyHelper = GuardPair([target, other], policy: Policy(), binding: otherBinding)
+        XCTAssertEqual(onlyHelper.plan(mode: .quit, binding: otherBinding),
+                       .quit(otherBinding, .init(processID: 839, launched: controllerStart,
+                                                 chatPID: 410, chatLaunched: chatStart)))
+        XCTAssertEqual(plan([target, other]), .prompt(.ambiguous))
+    }
+
+    func testBothIdentitiesHaveDistinctRolesAndStrictFields() {
+        let chat = binding.chat
+        let app = binding.controller
+        XCTAssertFalse(chat.validController)
+        XCTAssertFalse(app.validWeChat)
+        XCTAssertNil(ControllerBinding(chat: app, controller: chat))
+        XCTAssertNil(ControllerBinding(chat: chat, controller: chat))
         for name in ["Skydive", "SkydiveHelper", "Skydive Helper"] {
-            XCTAssertNotNil(ControllerBinding(identifier: binding.identifier, executable: name, team: binding.team))
+            XCTAssertTrue(SignedApp(identifier: app.identifier, executable: name, team: app.team,
+                                    path: app.path).validController, name)
         }
         for name in ["WeChat", "微信", "Codex", "ChatGPT", "Skydive Helper Test", "SkydiveHelper\n"] {
-            XCTAssertNil(ControllerBinding(identifier: binding.identifier, executable: name, team: binding.team))
+            XCTAssertFalse(SignedApp(identifier: app.identifier, executable: name, team: app.team,
+                                     path: app.path).validController, name)
         }
         for id in ["com.openai.codex", "com.openai.chatgpt", "com.tencent.xinWeChat", "com.apple.finder",
                    "local.aim.Manager", "com.example.WeChat", "app.invalid\""] {
-            XCTAssertNil(ControllerBinding(identifier: id, executable: binding.executable, team: binding.team))
+            XCTAssertFalse(SignedApp(identifier: id, executable: app.executable, team: app.team,
+                                     path: app.path).validController, id)
         }
         for team in ["", "lowercase0", "ABCDE1234!", "ABCDE12345 ", "ABCDE1234\""] {
-            XCTAssertNil(ControllerBinding(identifier: binding.identifier, executable: binding.executable, team: team))
+            XCTAssertFalse(SignedApp(identifier: app.identifier, executable: app.executable, team: team,
+                                     path: app.path).validController, team)
+            XCTAssertFalse(SignedApp(identifier: chat.identifier, executable: chat.executable, team: team,
+                                     path: chat.path).validWeChat, team)
         }
-        let forged = Data(#"{"identifier":"com.apple.finder","executable":"Skydive","team":"ABCDE12345"}"#.utf8)
-        let restored = try JSONDecoder().decode(ControllerBinding.self, from: forged)
-        XCTAssertFalse(restored.valid)
-        XCTAssertEqual(GuardPair([target, controller], policy: Policy()).plan(mode: .quit, binding: restored),
-                       .prompt(.unbound))
     }
 
-    func testHelperDoesNotRedirectQuitToAnUnselectedController() throws {
-        let app = AppInfo(bundleID: "example.other", executable: "SkydiveHelper",
-                          processID: 839, launchDate: when)
-        let pair = GuardPair([target, app, controller], policy: Policy())
-        XCTAssertEqual(pair.plan(mode: .quit, binding: binding), .quit(binding, .init(processID: 840, launched: when)))
-        let helper = try XCTUnwrap(ControllerBinding(identifier: "example.other", executable: "SkydiveHelper",
-                                                    team: binding.team))
-        XCTAssertEqual(pair.plan(mode: .quit, binding: helper), .quit(helper, .init(processID: 839, launched: when)))
-        XCTAssertEqual(GuardPair([target, app], policy: Policy()).plan(mode: .quit, binding: binding),
-                       .prompt(.ambiguous))
+    func testOtherwiseValidInstallationsCannotSharePathIdentifierOrTeam() {
+        let chat = SignedApp(identifier: "example.Shared", executable: "WeChat", team: binding.chat.team,
+                             path: "/Applications/微信.app")
+        let app = binding.controller
+        XCTAssertTrue(chat.validWeChat)
+        for other in [
+            SignedApp(identifier: app.identifier, executable: app.executable, team: app.team,
+                      path: chat.path.uppercased()),
+            SignedApp(identifier: chat.identifier.uppercased(), executable: app.executable, team: app.team,
+                      path: app.path),
+            SignedApp(identifier: app.identifier, executable: app.executable, team: chat.team, path: app.path)
+        ] {
+            XCTAssertTrue(other.validController)
+            XCTAssertNil(ControllerBinding(chat: chat, controller: other))
+        }
+    }
+
+    func testBothPathsMustBeAbsoluteStandaloneBundlesWithoutAmbiguousComponents() {
+        for path in ["", "Skydive.app", "~/Applications/Skydive.app", "file:///Applications/Skydive.app",
+                     "/Applications/.app", "/" + String(repeating: "x", count: 4092) + ".app",
+                     "/Applications/Skydive", "/Applications/Skydive.app/", "/Applications/Skydive.app/Contents",
+                     "/Applications/Host.APP/Contents/Helpers/Skydive.app", "/Applications//Skydive.app",
+                     "//Applications/Skydive.app", "/Applications/./Skydive.app", "/Applications/../Skydive.app",
+                     "/Applications/A\nB.app", "/Applications/A\0B.app", "/Applications/A\u{202E}B.app"] {
+            let chat = SignedApp(identifier: binding.chat.identifier, executable: binding.chat.executable,
+                                 team: binding.chat.team, path: path)
+            let app = SignedApp(identifier: binding.controller.identifier, executable: binding.controller.executable,
+                                team: binding.controller.team, path: path)
+            XCTAssertFalse(chat.validWeChat, path.debugDescription)
+            XCTAssertFalse(app.validController, path.debugDescription)
+        }
+    }
+
+    func testRestoredBindingsMustValidateBothAppsAndRejectLegacySingleAppData() throws {
+        let decoder = JSONDecoder()
+        let encoder = JSONEncoder()
+        XCTAssertEqual(try decoder.decode(ControllerBinding.self, from: encoder.encode(binding)), binding)
+        let legacy = Data(#"{"identifier":"example.Skydive","executable":"Skydive","team":"ZYXWV98765"}"#.utf8)
+        XCTAssertThrowsError(try decoder.decode(ControllerBinding.self, from: legacy))
+        let forged = SignedApp(identifier: "com.apple.finder", executable: "Skydive",
+                               team: binding.controller.team, path: binding.controller.path)
+        for invalid in [["chat": binding.chat, "controller": forged],
+                        ["chat": binding.controller, "controller": binding.controller]] {
+            let restored = try decoder.decode(ControllerBinding.self, from: encoder.encode(invalid))
+            XCTAssertFalse(restored.valid)
+            let pair = GuardPair([target, controller], policy: Policy(), binding: restored)
+            XCTAssertEqual(pair.plan(mode: .quit, binding: restored), .prompt(.unbound))
+        }
     }
 }

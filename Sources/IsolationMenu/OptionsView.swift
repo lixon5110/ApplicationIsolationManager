@@ -18,7 +18,7 @@ struct OptionsView: View {
 
     var body: some View {
         Form {
-            GuardPreferences(guardModel: model.weChatGuard)
+            GuardPreferences(model: model, guardModel: model.weChatGuard)
             Section("菜单栏") {
                 Toggle("显示简短状态", isOn: Binding(
                     get: { model.showStatusText }, set: { model.setStatusText($0) }

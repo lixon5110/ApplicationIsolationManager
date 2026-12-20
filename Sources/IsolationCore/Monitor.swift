@@ -67,8 +67,9 @@ public struct Observation: Equatable, Sendable {
 
     public init() {}
 
-    public init(_ apps: [AppInfo], policy: Policy) {
+    public init(_ apps: [AppInfo], policy: Policy, binding: ControllerBinding? = nil) {
         guard !apps.isEmpty else { return }
+        let binding = binding?.valid == true ? binding : nil
         let targets = policy.identifiers(.deny)
         let observers = policy.identifiers(.observer)
         let folded = Set(targets.map { $0.lowercased() })
@@ -76,10 +77,19 @@ public struct Observation: Equatable, Sendable {
         var active = false
         for app in apps {
             let id = app.bundleID ?? ""
-            // A single process cannot create a conflict with itself. Explicit roles win.
+            // A single process cannot create a conflict with itself. A known
+            // identity must not disappear because of a stale or imported role.
             let kind: AppMatch.Kind
             let evidence: AppMatch.Evidence
-            if targets.contains(id) {
+            if id.lowercased() == Policy.exampleID.lowercased() ||
+                id.lowercased() == binding?.chat.identifier.lowercased() {
+                kind = .target
+                evidence = targets.contains(id) ? .identifier : (folded.contains(id.lowercased()) ? .caseVariant : .name)
+            } else if id.lowercased() == binding?.identifier.lowercased() ||
+                        app.hasName(in: GuardPair.controllerNames) {
+                kind = .controller
+                evidence = observers.contains(id) || binding?.identifier == id ? .identifier : .name
+            } else if targets.contains(id) {
                 kind = .target
                 evidence = .identifier
             } else if observers.contains(id) {
@@ -94,7 +104,7 @@ public struct Observation: Equatable, Sendable {
             } else if app.hasName(in: Self.helperNames) {
                 kind = .controller
                 evidence = .name
-            } else if app.hasName(in: Self.hostNames) {
+            } else if app.hasName(in: Self.hostNames) || GuardPair.hostIDs.contains(id.lowercased()) {
                 kind = .host
                 evidence = .name
             } else {

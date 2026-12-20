@@ -5,7 +5,7 @@ import IsolationCore
 
 struct ManagerView: View {
     static let minimumSize = NSSize(width: 656, height: 396)
-    static let initialSize = NSSize(width: 752, height: 456)
+    static let initialSize = NSSize(width: 764, height: 510)
 
     @ObservedObject var model: DesktopModel
     var version: String? = ["local.aim.Manager", "local.aim.Manager.AutoQuit"].contains(Bundle.main.bundleIdentifier ?? "")
@@ -54,6 +54,9 @@ struct ManagerView: View {
         }
         .background(Ink.canvas)
         .frame(minWidth: Self.minimumSize.width, minHeight: Self.minimumSize.height)
+        .sheet(isPresented: $model.showPreflight) {
+            PreflightView(model: model)
+        }
         .sheet(item: $model.draft) { draft in
             RuleSheet(model: model, draft: draft)
         }

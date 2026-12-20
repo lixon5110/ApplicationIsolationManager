@@ -20,6 +20,7 @@ final class DesktopModel: ObservableObject {
     @Published private(set) var maskNames: Bool
     @Published private(set) var preferGlass: Bool
     @Published var page: ManagerPage = .rules
+    @Published var showPreflight = false
     @Published var notice: String?
     @Published var selectedID: String?
     @Published var query = ""
@@ -49,6 +50,10 @@ final class DesktopModel: ObservableObject {
     private var observation: NSKeyValueObservation?
     private var subscriptions = Set<AnyCancellable>()
     private var resumeTask: Task<Void, Never>?
+    private var rescanTask: Task<Void, Never>?
+    private var sleeping = false
+    private var screensAsleep = false
+    private var inactiveSession = false
 
     init(preferences: UserDefaults = .standard,
          readApps: (@MainActor () -> [AppInfo])? = nil,
@@ -70,6 +75,11 @@ final class DesktopModel: ObservableObject {
                 damagedPreferences = true
                 journal.append(.badArchive, at: now())
             }
+        }
+        if let selected = weChatGuard.binding,
+           damagedPreferences || preferences.data(forKey: storageKey) == nil ||
+               !policy.identifiers(.deny).contains(selected.chat.identifier) {
+            weChatGuard.revoke()
         }
         selectedID = policy.rules.first(where: { $0.id == Policy.exampleID })?.id ?? policy.rules.first?.id
         weChatGuard.refresh = { [weak self] in self?.refresh() }
@@ -95,22 +105,43 @@ final class DesktopModel: ObservableObject {
             NSWorkspace.didDeactivateApplicationNotification,
             NSWorkspace.didWakeNotification,
             NSWorkspace.willSleepNotification,
+            NSWorkspace.screensDidSleepNotification,
+            NSWorkspace.screensDidWakeNotification,
             NSWorkspace.sessionDidResignActiveNotification,
             NSWorkspace.sessionDidBecomeActiveNotification,
             NSWorkspace.activeSpaceDidChangeNotification
         ]
         for name in updates {
-            let invalidatesReview = name == NSWorkspace.didWakeNotification ||
-                name == NSWorkspace.willSleepNotification || name == NSWorkspace.sessionDidResignActiveNotification
             workspace.notificationCenter.publisher(for: name)
                 .sink { [weak self] _ in
-                    Task { @MainActor [weak self] in
-                        if invalidatesReview { self?.expireReview(.elapsed) }
-                        self?.refresh()
-                    }
+                    Task { @MainActor [weak self] in self?.workspaceChanged(name) }
                 }
                 .store(in: &subscriptions)
         }
+        // Reconcile missed launches and delayed metadata. Notifications remain
+        // the fast path. No window inspection, screenshots or input monitoring.
+        rescanTask = Task { @MainActor [weak self] in
+            while !Task.isCancelled {
+                do { try await Task.sleep(for: .seconds(2), tolerance: .milliseconds(200)) } catch { return }
+                guard let self else { return }
+                if !self.weChatGuard.isPaused { self.refresh() }
+            }
+        }
+    }
+
+    func workspaceChanged(_ name: Notification.Name) {
+        switch name {
+        case NSWorkspace.willSleepNotification: sleeping = true
+        case NSWorkspace.didWakeNotification: sleeping = false
+        case NSWorkspace.screensDidSleepNotification: screensAsleep = true
+        case NSWorkspace.screensDidWakeNotification: screensAsleep = false
+        case NSWorkspace.sessionDidResignActiveNotification: inactiveSession = true
+        case NSWorkspace.sessionDidBecomeActiveNotification: inactiveSession = false
+        default: refresh(); return
+        }
+        let paused = sleeping || screensAsleep || inactiveSession
+        if paused { expireReview(.elapsed) }
+        weChatGuard.setPaused(paused)
     }
 
     private static func desktopApps() -> [AppInfo] {
@@ -136,6 +167,7 @@ final class DesktopModel: ObservableObject {
     }
 
     func refresh() {
+        guard !weChatGuard.isPaused else { return }
         let date = now()
         checkDeadline(at: date)
         checkReviewAge(at: date)
@@ -143,7 +175,7 @@ final class DesktopModel: ObservableObject {
         weChatGuard.update(infos, policy: damagedPreferences ? emptyGuardPolicy : policy, now: date)
         let options = Set(infos.compactMap(\.bundleID).filter(Policy.validID)).sorted()
         if options != choices { choices = options }
-        let current = Snapshot(infos, policy: policy)
+        let current = Snapshot(infos, policy: policy, binding: weChatGuard.binding)
         if current != snapshot {
             if current.state != snapshot.state {
                 journal.append(.state(current.state), at: date)
@@ -173,6 +205,19 @@ final class DesktopModel: ObservableObject {
         var empty = Policy()
         empty.remove(Policy.exampleID)
         return empty
+    }
+
+    @discardableResult
+    func enableAutoQuit(_ selected: ControllerBinding) -> Bool {
+        guard !damagedPreferences, !weChatGuard.isPaused, weChatGuard.canQuit, selected.valid,
+              policy.identifiers(.deny).contains(selected.chat.identifier),
+              let data = try? policy.encoded() else { return false }
+        // The example rule is initially an in-memory default. A saved binding
+        // must always have its own recoverable, explicit policy after restart.
+        preferences.set(data, forKey: storageKey)
+        guard preferences.data(forKey: storageKey) == data else { return false }
+        weChatGuard.configure(.quit, selected: selected)
+        return weChatGuard.mode == .quit && weChatGuard.binding == selected
     }
 
     func setMaskNames(_ enabled: Bool) {
@@ -255,6 +300,15 @@ final class DesktopModel: ObservableObject {
                 clearReview()
                 lastRemoval = nil
                 lastRestore = nil
+            }
+            if reset {
+                confirmedIDs.removeAll()
+            } else if next.rules != policy.rules {
+                for old in policy.rules where !next.rules.contains(old) { confirmedIDs.remove(old.id) }
+            }
+            if let selected = weChatGuard.binding,
+               reset || !next.identifiers(.deny).contains(selected.chat.identifier) {
+                weChatGuard.revoke()
             }
             policy = next
             damagedPreferences = false
@@ -504,6 +558,7 @@ extension DesktopModel {
         notice = nil
         guard let identifier = chooseApp() else { return }
         if identifier != rule.id {
+            confirmedIDs.remove(rule.id)
             draft = RuleDraft(original: rule, candidate: identifier)
         } else {
             notice = String(localized: "所选应用的 Bundle ID 与本地规则一致。")

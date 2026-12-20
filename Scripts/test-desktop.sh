@@ -28,4 +28,6 @@ for language in zh-Hans en; do
     cat "Artifacts/desktop-check-$language.txt"
     test -s "Artifacts/Views/host-$language-native-rules.png"
     test -s "Artifacts/Views/host-$language-native-alert.png"
+    test -s "Artifacts/Views/host-$language-native-preflight.png"
+    test -s "Artifacts/Views/host-$language-native-host.png"
 done

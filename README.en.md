@@ -1,28 +1,57 @@
-# Skydive Guard for WeChat
+# Skydive Guard for WeChat · macOS and Windows
 
-**[Download Auto Quit](https://github.com/lixon5110/ApplicationIsolationManager/releases/latest/download/SkydiveWeChatGuard-AutoQuit-arm64.dmg)**　·　**[Download Sandboxed](https://github.com/lixon5110/ApplicationIsolationManager/releases/latest/download/SkydiveWeChatGuard-arm64.dmg)**　·　[简体中文](README.md)　·　[All releases](https://github.com/lixon5110/ApplicationIsolationManager/releases)
+[简体中文](README.md)　·　[Windows guide](https://github.com/lixon5110/ApplicationIsolationManager/blob/v0.4.0/Windows/README.en.md)　·　[macOS guide](#macos)　·　[All releases](https://github.com/lixon5110/ApplicationIsolationManager/releases)
 
-macOS 26 · Apple Silicon · 0.3.0 · English / 简体中文
+Get a local **“Skydive, don’t control WeChat”** reminder when WeChat and a standalone Skydive app run together. Monitor status, keep reminders on, or authorize a normal quit request. You can also build a Computer Use deny rule for WeChat and compare it with a configuration file you choose.
 
-Get a local reminder when WeChat and Skydive run together. The optional Auto Quit edition can ask a selected standalone Skydive app to quit. Build a Computer Use deny rule for WeChat and compare it with the `config.toml` you select. The manager lives in the menu bar and stays out of the Dock, even with its settings window open.
+| Platform | Direct download | Which one to choose |
+|---|---|---|
+| **Windows 11 / 10** · 0.4.0 | **[Installer EXE](https://github.com/lixon5110/ApplicationIsolationManager/releases/latest/download/SkydiveWeChatGuard-Windows-Setup.exe)** · [Portable ZIP](https://github.com/lixon5110/ApplicationIsolationManager/releases/latest/download/SkydiveWeChatGuard-Windows.zip) | One tray app with all three modes. Reminders are on by default. |
+| **macOS 26** · Apple Silicon · 0.4.0 | **[Auto Quit DMG](https://github.com/lixon5110/ApplicationIsolationManager/releases/latest/download/SkydiveWeChatGuard-AutoQuit-arm64.dmg)** · [ZIP](https://github.com/lixon5110/ApplicationIsolationManager/releases/latest/download/SkydiveWeChatGuard-AutoQuit-arm64.zip) | Supports automatic quit requests. Runs outside App Sandbox with your user permissions. |
+| **macOS 26** · Apple Silicon · 0.4.0 | **[Sandboxed DMG](https://github.com/lixon5110/ApplicationIsolationManager/releases/latest/download/SkydiveWeChatGuard-arm64.dmg)** · [ZIP](https://github.com/lixon5110/ApplicationIsolationManager/releases/latest/download/SkydiveWeChatGuard-arm64.zip) | Choose for reminders, status and rule checks. |
 
-This independent utility is unaffiliated with OpenAI and Tencent.
+[SHA-256 for all eight files](https://github.com/lixon5110/ApplicationIsolationManager/releases/latest/download/SHA256SUMS.txt) · [Source for both platforms](https://github.com/lixon5110/ApplicationIsolationManager/releases/latest/download/SkydiveWeChatGuard-Source.zip) · [macOS test kit](https://github.com/lixon5110/ApplicationIsolationManager/releases/latest/download/SkydiveWeChatGuard-TestKit-arm64.zip)
 
 > [!IMPORTANT]
-> **This utility cannot prevent Skydive from seeing WeChat, reading its accessibility elements or sending input. It cannot hide one app from another.** A Computer Use rule depends on the client that implements it. Stop control and screen sharing before opening private chats. In Skydive, press Esc twice within one second to stop the current action. Check separately that voice and sharing have ended.
+> **The reminder appears only on your computer.** This utility cannot block screen capture, accessibility access or input, conceal processes or guarantee that WeChat will not detect Skydive. Computer Use rules depend on the client enforcing them. Stop control and sharing before opening private chats. Press Esc twice within one second outside the Skydive text box to stop the current action. Check voice and sharing separately.
 
-## Download and install
+This independent project has no affiliation with OpenAI, Tencent or Microsoft. Select your platform above or expand **Assets** on the [latest release](https://github.com/lixon5110/ApplicationIsolationManager/releases/latest). GitHub’s `Source code` archives contain source only.
 
-**Choose Auto Quit to request a normal quit when both apps run together.** For reminders and file checks, choose the sandboxed edition. Both default to reminders. Install just one edition.
+## How can I reduce accidental WeChat actions and sign-outs?
 
-| Choose this for | Direct download | Contents |
-|---|---|---|
-| **Auto Quit** | [DMG installer](https://github.com/lixon5110/ApplicationIsolationManager/releases/latest/download/SkydiveWeChatGuard-AutoQuit-arm64.dmg) · [ZIP](https://github.com/lixon5110/ApplicationIsolationManager/releases/latest/download/SkydiveWeChatGuard-AutoQuit-arm64.zip) | Opt in under General. This edition runs outside App Sandbox as your user |
-| **Sandboxed edition** | [SkydiveWeChatGuard-arm64.dmg](https://github.com/lixon5110/ApplicationIsolationManager/releases/latest/download/SkydiveWeChatGuard-arm64.dmg) | Menu bar app and an Applications shortcut |
-| Sandboxed ZIP | [SkydiveWeChatGuard-arm64.zip](https://github.com/lixon5110/ApplicationIsolationManager/releases/latest/download/SkydiveWeChatGuard-arm64.zip) | Sandboxed `SkydiveWeChatGuard.app` |
-| Testing client behavior | [SkydiveWeChatGuard-TestKit-arm64.zip](https://github.com/lixon5110/ApplicationIsolationManager/releases/latest/download/SkydiveWeChatGuard-TestKit-arm64.zip) | Manager, two test apps, bilingual guides, examples and verification script |
-| Building locally | [SkydiveWeChatGuard-Source.zip](https://github.com/lixon5110/ApplicationIsolationManager/releases/latest/download/SkydiveWeChatGuard-Source.zip) | Source, tests and build scripts |
-| Checking file integrity | [SHA256SUMS.txt](https://github.com/lixon5110/ApplicationIsolationManager/releases/latest/download/SHA256SUMS.txt) | SHA-256 hashes for the six downloads above |
+1. **Stop the current action before opening a private chat.** Click Stop or press Esc twice within one second. On Windows, press Esc outside Skydive’s input box. End listening with the waveform on Mac or Stop on Windows, then verify sharing has ended. Mouse movement alone may only pause control. [Skydive controls](https://learn.chatgpt.com/docs/features/skydive#interrupt-and-steer)
+2. In **ChatGPT → Settings → Computer Use**, remove WeChat from **Always-allowed apps**, decline new requests for WeChat and review **Locked use** on Mac. Keep unrelated approvals intact. [Computer Use permissions](https://learn.chatgpt.com/docs/computer-use#permissions-and-approvals)
+3. Use a verified WeChat identifier and an explicit `deny` in clients that support it. Leave strict mode off to retain normal access to other apps. Test with the included mock windows first. A matching file cannot prove that Skydive voice, video and every other access path follow those rules.
+
+Guard never inspects messages or modifies WeChat. It cannot establish why an account signed out, guarantee a session will stay signed in or conceal running software.
+
+## Windows
+
+1. Prefer Windows 11. Windows 10 version 2004 (19041) is the minimum. Choose the installer or **extract the entire ZIP** and open `SkydiveWeChatGuard\SkydiveWeChatGuard.exe`. The guard uses the included .NET Framework 4.8 or 4.8.1 and needs no administrator rights.
+2. Close the window to leave the app in the system tray. Click the icon to see both apps or right-click to quit. Try **Guard → Preview reminder** without running WeChat. Configure sign-in, sound and name masking in Settings.
+3. Under **Guard → On overlap → Auto-quit Skydive**, select the signed WeChat executable and then a signed standalone Skydive app with its own main window. Check both publishers before confirming. A quit request can interrupt work. If you see **Check quit status**, verify that control, voice and sharing have ended.
+4. To deny just WeChat, go to **Access rules**. Choose a signed desktop executable or enter the Store edition’s registered AUMID, select **Deny**, and leave strict mode off. Back up and manually merge the snippet into the client’s active `config.toml`. A file check only describes the file you selected.
+
+**If the tray says “Host only”**, use **Show reminder** and enable **Settings → Include ChatGPT and Codex in reminders**. This optional alert may appear even when embedded Skydive is inactive. The guard never closes a host.
+
+**The Windows installer and app have no publisher signature.** SmartScreen may warn about an unknown publisher. Leave protections enabled. Check the hashes or [build from source](https://github.com/lixon5110/ApplicationIsolationManager/blob/v0.4.0/Windows/README.en.md).
+
+![Windows reminder with synthetic app data](Docs/Images/windows-reminder-en.png)
+
+<details>
+<summary>View the system tray, guard modes and file check</summary>
+
+![System tray panel](Docs/Images/windows-tray-en.png)
+![Three overlap modes](Docs/Images/windows-overview-en.png)
+![A file that conflicts with the intended denial](Docs/Images/windows-rules-en.png)
+
+Native WPF views with test data and the opaque sidebar. [Windows results](Docs/Windows-Results.md) · [Platform limits and manual checks](https://github.com/lixon5110/ApplicationIsolationManager/blob/v0.4.0/Windows/BOUNDARIES.md#english)
+
+</details>
+
+## macOS
+
+**Choose Auto Quit to request a normal quit when both apps run together.** For reminders and file checks, choose the sandboxed edition. Both default to reminders. Install just one edition. The manager lives in the menu bar and stays out of the Dock, even with its settings window open.
 
 1. Open **About This Mac**. Check for an Apple chip and macOS 26. These builds do not run on Intel Macs.
 2. Open the DMG, drag `SkydiveWeChatGuard-AutoQuit.app` or `SkydiveWeChatGuard.app` into **Applications**, then eject the disk image. For the ZIP, extract it and move the app to Applications.
@@ -31,12 +60,10 @@ This independent utility is unaffiliated with OpenAI and Tencent.
 
 **Signing**　The packages use ad hoc signatures and have no Apple Developer ID signature or notarization. Gatekeeper may block a downloaded copy. If it does, review the source and follow the local build steps below. Keep Gatekeeper, SIP and startup security enabled.
 
-**Trouble downloading?** Open the [latest release](https://github.com/lixon5110/ApplicationIsolationManager/releases/latest), expand **Assets** and select the precise filename. GitHub’s automatic `Source code` archives contain no compiled app. If the page returns 404, check that the repository is public or sign in with an account that has access.
-
 <details>
 <summary>Optional file integrity check</summary>
 
-Run this in Terminal. Compare all 64 hexadecimal characters with the line for the same filename in `SHA256SUMS.txt` from the [same release](https://github.com/lixon5110/ApplicationIsolationManager/releases/tag/v0.3.0). Substitute the ZIP filename if needed. If the hash differs, stop and download the file again. The checksum checks file integrity only.
+Run this in Terminal. Compare all 64 hexadecimal characters with the line for the same filename in `SHA256SUMS.txt` from the [same release](https://github.com/lixon5110/ApplicationIsolationManager/releases/tag/v0.4.0). Substitute the ZIP filename if needed. If the hash differs, stop and download the file again. The checksum checks file integrity only.
 
 ```sh
 shasum -a 256 ~/Downloads/SkydiveWeChatGuard-arm64.dmg
@@ -44,30 +71,34 @@ shasum -a 256 ~/Downloads/SkydiveWeChatGuard-arm64.dmg
 
 </details>
 
-## When WeChat and Skydive run together
+### When WeChat and Skydive run together
 
 Click the menu bar icon → **On overlap** or open **General → WeChat and Skydive**. Use **Preview Reminder** to try the alert without opening either app.
 
 | Mode | Behavior |
 |---|---|
 | Monitor only | Update status. Sound has a separate switch |
-| **Show reminder** (default) | Show one nonactivating panel per overlap in either launch order. **Copy Instruction** copies the text for you to send. No message is sent automatically |
+| **Show reminder** (default) | Show a panel without taking focus, in either launch order. A new controller or helper triggers a new reminder. **Copy Instruction** copies the text for you to send. No message is sent automatically |
 | **Auto-quit Skydive** | Auto Quit edition only. A normal quit may interrupt a task. A failed request, unclear identity or a still-visible instance after five seconds brings up the reminder |
 
 ![Desktop reminder in English using simulated app data](Docs/Images/reminder-en.png)
 
-### Enable Auto Quit
+Open **Before opening WeChat** from the menu bar panel to review running apps, the local rule, the last configuration check and the manual stop steps. No external application is launched. **General → Avoid accidental actions** can warn about a possible host or remind you when WeChat returns to the front after at least 15 seconds. Both options start off.
+
+#### Enable Auto Quit
 
 1. Disable the previous copy’s login item and quit it. Install the build with `AutoQuit` in its filename. Each edition has its own preferences and login item. Rule backup can move the app list between editions.
 2. Check WeChat’s bundle ID in **Apps** and keep an exact **Deny** rule. In **General → On overlap**, choose **Auto-quit Skydive**.
-3. Pick the trusted standalone `Skydive.app` or `SkydiveHelper.app`. Verify the publisher, bundle ID and Team ID before confirming. If both apps are already open, the request can be sent immediately.
+3. Select the installed WeChat app first. Then select the trusted standalone `Skydive.app` or `SkydiveHelper.app`. Check **both** publishers, bundle IDs, Team IDs and paths. If both apps are open, confirmation can send a quit request immediately.
 4. Switching to **Show reminder** or **Monitor only** removes the binding and stops new requests. A request already sent cannot be withdrawn. Quitting WeChat never restarts Skydive.
 
 **If you see “Check quit status”, stop control manually and confirm sharing has ended.** Dismissing the alert leaves this status visible. Click **On overlap** in the menu bar panel to see the reason.
 
-A Codex or ChatGPT host alone will not trigger this action. The utility never closes WeChat or the host and never force-quits a process. Stop control manually if Skydive is integrated into a host, lacks an independently signed application, is invisible to macOS workspace monitoring, or has several matching instances. A 30-second limit prevents repeated quit requests during a rapid relaunch. The first frame or first input could precede a launch notification.
+**Upgrading from 0.3.0** clears the old single-app authorization and switches back to reminders. Rebind both apps. Removing the deny rule or resetting the policy revokes the binding. Restoring rules cannot reactivate it.
 
-## Set up WeChat
+A Codex or ChatGPT host alone will not trigger this action. The utility never closes WeChat or the host and never force-quits a process. Stop control manually if Skydive is integrated into a host, lacks an independently signed application, is invisible to macOS workspace monitoring, or has several matching instances. A rejected or unconfirmed running instance is not retried during the current monitoring session. Relaunches within 30 seconds require manual attention. After sleep or a session change, Guard rescans before issuing requests. The first frame or first input could precede a launch notification.
+
+### Set up WeChat
 
 ![Menu bar showing WeChat and a possible controller using simulated app data](Docs/Images/panel-en.png)
 
@@ -86,7 +117,7 @@ A Codex or ChatGPT host alone will not trigger this action. The utility never cl
 
 **Matched at last check** means the selected file contained the expected rules at that moment. Project settings, managed requirements, client loading, other tools and live screen sharing need separate checks. **Strict mode** also denies unlisted apps and requires at least one allowed exception. Other approvals still apply to exceptions.
 
-## Everyday controls
+### Everyday controls
 
 | Control | Result |
 |---|---|
@@ -109,7 +140,7 @@ The images show synthetic apps on a hosted Mac with Reduce Transparency enabled.
 
 </details>
 
-## Test without real chats
+### Test without real chats
 
 Use the **test kit** in a disposable, non-sensitive session. Open `AIM Target.app` and `AIM Control.app`. These optional apps have their own Dock icons. The [test configuration](Examples/canaries.toml) denies unlisted apps, so keep it separate from your everyday setup.
 
@@ -117,15 +148,15 @@ Use the **test kit** in a disposable, non-sensitive session. Open `AIM Target.ap
 2. Try the allowed Control window first, then the denied Target. In separate tasks, check the visible PIXEL value, the accessibility-only AX value, one click on **Test click** and typing `AIM-TEST` into the test field. Never enter real data. The field has no send action.
 3. Stop the session before revealing the AX value. Reset the markers between runs. A correct token, changed counter or text in the denied window demonstrates a failure on that path. If the allowed control fails, the comparison is inconclusive. A silent response cannot prove that no data was collected.
 
-## Data handling and removal
+### Data handling and removal
 
 - The standard build uses App Sandbox with read/write access to user-selected files. [Apple’s normal quit API](https://developer.apple.com/documentation/appkit/nsrunningapplication/terminate()) prevents sandboxed apps from quitting other apps. Auto Quit runs outside App Sandbox with no privileged helper. Neither edition requires administrator rights, Accessibility, Screen Recording, Input Monitoring, Microphone or Full Disk Access.
-- Neither edition uploads data. The optional binding stores the bundle ID, executable name and signing Team ID in local preferences only. Backups and event logs exclude the binding.
+- Neither edition uploads data. The optional binding stores both bundle IDs, executable names, signing Team IDs and installation paths in local preferences only. Backups and event logs exclude the binding.
 - The check reads the selected file once and listens for change notifications for up to 10 minutes. It never rewrites or automatically rereads the file, and keeps no saved path. Local preferences persist. The 100-entry event log contains timestamps and event types and clears on quit.
 - A backup includes bundle IDs, roles and strict mode. It excludes the selected file, events, login and sound preferences. Keep exports private and remove them separately.
 - To upgrade, quit the old copy and replace it in Applications. To uninstall, disable Open at login, quit and remove the app. To revert manually merged rules, restore your own configuration backup and restart the client.
 
-## Build from source
+### Build from source
 
 Use an Apple Silicon Mac with Xcode 26, the macOS 26 SDK, command line tools and Python 3. Extract the [source archive](https://github.com/lixon5110/ApplicationIsolationManager/releases/latest/download/SkydiveWeChatGuard-Source.zip). The first build fetches [TOMLDecoder 0.4.5](https://github.com/dduan/TOMLDecoder/tree/0.4.5) pinned by `Package.resolved`. Its [license](Docs/TOMLDecoder-LICENSE.md) ships with the app.
 

@@ -29,7 +29,36 @@ def read_document(path):
         if (not os.path.samestat(before, after) or before.st_ctime_ns != after.st_ctime_ns
                 or len(raw) != before.st_size or len(raw) > limit):
             raise ValueError
-    return tomllib.loads(raw.decode("utf-8"))
+    document = tomllib.loads(raw.decode("utf-8"))
+    # Keep the same conservative nesting limit as the native file review.
+    pending = [(document, 0)]
+    while pending:
+        container, depth = pending.pop()
+        if depth > 64:
+            raise ValueError
+        children = container.values() if isinstance(container, dict) else container
+        pending.extend((child, depth + 1) for child in children if isinstance(child, (list, dict)))
+    return document
+
+
+def valid_windows(windows):
+    """Check the shared configuration's shape without using Windows decisions on macOS."""
+    if not isinstance(windows, dict) or set(windows) - {"aumids", "exes", "always_allowed_app_ids"}:
+        return False
+    apps = windows.get("aumids", {})
+    if not isinstance(apps, dict) or any(value not in ("deny", "allow") for value in apps.values()):
+        return False
+    exes = windows.get("exes", [])
+    if not isinstance(exes, list):
+        return False
+    for rule in exes:
+        if (not isinstance(rule, dict) or set(rule) - {"publisher_name", "product_name", "binary_name", "access"}
+                or not isinstance(rule.get("publisher_name"), str) or not isinstance(rule.get("product_name"), str)
+                or not isinstance(rule.get("binary_name", ""), str) or rule.get("access") not in ("allow", "deny")):
+            return False
+    # The desktop app documents this list separately from its allow/deny policies.
+    approvals = windows.get("always_allowed_app_ids", [])
+    return isinstance(approvals, list) and all(isinstance(key, str) for key in approvals)
 
 
 def read_rules(path, *, fragment):
@@ -44,6 +73,9 @@ def read_rules(path, *, fragment):
                      set(policy) - {"macos", "default_app_access"} or
                      set(mac) != {"bundle_ids"}):
         raise InvalidPolicy("规则片段中出现其他字段。请使用助手单独导出的文件。 Unexpected fields. Use an unmodified export from AIM.")
+    if (set(policy) - {"macos", "windows", "default_app_access"} or set(mac) - {"bundle_ids"}
+            or not valid_windows(policy.get("windows", {}))):
+        raise InvalidPolicy("请核对 Computer Use 字段与类型。 Check Computer Use keys and value types.")
     fallback = policy.get("default_app_access")
     if fallback not in (None, "allow", "deny") or (fragment and fallback == "allow"):
         raise InvalidPolicy("无法核对默认访问规则。 Invalid default access setting.")

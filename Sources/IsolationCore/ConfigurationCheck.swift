@@ -43,17 +43,120 @@ public enum ConfigurationCheck: Equatable, Sendable {
 
     public static let maximumBytes = 1_048_576
 
-    private enum Decision: String, Decodable { case allow, deny }
+    private enum Decision: String { case allow, deny }
 
-    private struct Document: Decodable {
-        struct Use: Decodable {
-            struct Mac: Decodable {
-                let bundle_ids: [String: Decision]?
+    /// Read each table explicitly. A missing table is a possible insertion point,
+    /// but a scalar at that key must never let its parent's keys supply the rules.
+    private struct Document {
+        private struct Invalid: Error {}
+        var defaultAccess: Decision?
+        var bundleIDs: [String: Decision]?
+
+        init(_ text: String) throws {
+            guard Self.boundedNesting(text) else { throw Invalid() }
+            let root = try TOMLTable(source: text)
+            // TOMLDecoder validates scalar tokens lazily. Force validation even
+            // outside computer_use, then discard the values and any diagnostics.
+            _ = try Dictionary(root)
+            guard root.contains(key: "computer_use") else { return }
+            let use = try root.table(forKey: "computer_use")
+            try Self.checkKeys(use, ["default_app_access", "macos", "windows"])
+            if use.contains(key: "default_app_access") {
+                defaultAccess = try Self.decision(use, "default_app_access")
             }
-            let macos: Mac?
-            let default_app_access: Decision?
+            if use.contains(key: "windows") {
+                try Self.checkWindows(use.table(forKey: "windows"))
+            }
+            guard use.contains(key: "macos") else { return }
+            let mac = try use.table(forKey: "macos")
+            try Self.checkKeys(mac, ["bundle_ids"])
+            guard mac.contains(key: "bundle_ids") else { return }
+            let ids = try mac.table(forKey: "bundle_ids")
+            var rules = [String: Decision]()
+            for id in ids.keys {
+                rules[id] = try Self.decision(ids, id)
+            }
+            bundleIDs = rules
         }
-        let computer_use: Use?
+
+        // TOMLDecoder recurses for dotted keys, inline tables and arrays. Bound
+        // that work before parsing, without counting quoted text and comments.
+        private static func boundedNesting(_ text: String) -> Bool {
+            let bytes = Array(text.utf8)
+            var index = 0, depth = 0
+            var levels = [0]
+            var quote: UInt8 = 0
+            var multiline = false
+            while index < bytes.count {
+                let c = bytes[index]
+                index += 1
+                if quote != 0 {
+                    if quote == UInt8(ascii: "\""), c == UInt8(ascii: "\\") { index += 1; continue }
+                    guard c == quote else { continue }
+                    if multiline {
+                        let start = index
+                        while index < bytes.count, bytes[index] == c { index += 1 }
+                        if index - start < 2 { continue }
+                        if index - start > 4 { return false }
+                    }
+                    quote = 0
+                    continue
+                }
+                switch c {
+                case UInt8(ascii: "#"):
+                    while index < bytes.count, bytes[index] != 10, bytes[index] != 13 { index += 1 }
+                case UInt8(ascii: "\""), UInt8(ascii: "'"):
+                    quote = c
+                    multiline = index + 1 < bytes.count && bytes[index] == c && bytes[index + 1] == c
+                    if multiline { index += 2 }
+                case UInt8(ascii: "["), UInt8(ascii: "{"):
+                    depth += 1
+                    levels.append(depth)
+                case UInt8(ascii: "]"), UInt8(ascii: "}"):
+                    guard levels.count > 1 else { return false }
+                    depth = levels.removeLast() - 1
+                case UInt8(ascii: "."): depth += 1
+                case UInt8(ascii: ","), 10, 13: depth = levels.last ?? 0
+                default: break
+                }
+                if depth > 64 { return false }
+            }
+            return quote == 0 && levels.count == 1
+        }
+
+        private static func checkKeys(_ table: TOMLTable, _ allowed: Set<String>) throws {
+            guard table.keys.allSatisfy(allowed.contains) else { throw Invalid() }
+        }
+
+        private static func decision(_ table: TOMLTable, _ key: String) throws -> Decision {
+            guard let value = Decision(rawValue: try table.string(forKey: key)) else { throw Invalid() }
+            return value
+        }
+
+        // Both platforms may share config.toml. Check Windows field shapes only.
+        // Its saved approvals are documented separately from allow/deny rules.
+        private static func checkWindows(_ windows: TOMLTable) throws {
+            try checkKeys(windows, ["aumids", "exes", "always_allowed_app_ids"])
+            if windows.contains(key: "aumids") {
+                let apps = try windows.table(forKey: "aumids")
+                for id in apps.keys { _ = try decision(apps, id) }
+            }
+            if windows.contains(key: "exes") {
+                let exes = try windows.array(forKey: "exes")
+                for index in 0..<exes.count {
+                    let rule = try exes.table(atIndex: index)
+                    try checkKeys(rule, ["publisher_name", "product_name", "binary_name", "access"])
+                    _ = try rule.string(forKey: "publisher_name")
+                    _ = try rule.string(forKey: "product_name")
+                    if rule.contains(key: "binary_name") { _ = try rule.string(forKey: "binary_name") }
+                    _ = try decision(rule, "access")
+                }
+            }
+            if windows.contains(key: "always_allowed_app_ids") {
+                let saved = try windows.array(forKey: "always_allowed_app_ids")
+                for index in 0..<saved.count { _ = try saved.string(atIndex: index) }
+            }
+        }
     }
 
     public static func read(_ url: URL, policy: Policy) -> Self {
@@ -102,9 +205,8 @@ public enum ConfigurationCheck: Equatable, Sendable {
         guard bytes.count <= maximumBytes else { return .init(.tooLarge) }
         guard (try? policy.fragment()) != nil else { return .init(.incompletePolicy) }
         guard let text = String(data: bytes, encoding: .utf8),
-              let doc = try? TOMLDecoder().decode(Document.self, from: text) else { return .init(.invalidFile) }
-        let use = doc.computer_use
-        let existing = use?.macos?.bundle_ids
+              let doc = try? Document(text) else { return .init(.invalidFile) }
+        let existing = doc.bundleIDs
         let rules = existing ?? [:]
         var normalized = Set<String>()
         for id in rules.keys {
@@ -125,7 +227,7 @@ public enum ConfigurationCheck: Equatable, Sendable {
         if findings.contains(where: { $0.status == .opposite }) {
             return .init(.differentRule, findings: findings)
         }
-        guard (use?.default_app_access == .deny) == policy.restrictOthers else {
+        guard (doc.defaultAccess == .deny) == policy.restrictOthers else {
             return .init(.differentDefault, findings: findings)
         }
         if policy.restrictOthers {

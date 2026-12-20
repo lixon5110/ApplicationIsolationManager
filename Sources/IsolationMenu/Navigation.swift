@@ -5,6 +5,7 @@ enum MenuLink {
     case page(ManagerPage)
     case application(PanelRow)
     case reminders
+    case preflight
     case addTarget
 }
 
@@ -65,7 +66,7 @@ extension DesktopModel {
     func navigate(_ destination: MenuLink) -> Bool {
         // An editor belongs to the shared manager window. A second command
         // should bring it forward without losing the original draft.
-        guard draft == nil, removing == nil, pendingRestore == nil else { return false }
+        guard draft == nil, removing == nil, pendingRestore == nil, !showPreflight else { return false }
         notice = nil
         switch destination {
         case .page(let next):
@@ -74,6 +75,8 @@ extension DesktopModel {
         case .reminders:
             journalFilter = .warning
             page = .journal
+        case .preflight:
+            showPreflight = true
         case .addTarget:
             page = .rules
             if !damagedPreferences { draft = RuleDraft() }

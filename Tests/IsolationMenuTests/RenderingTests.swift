@@ -105,18 +105,26 @@ final class RenderingTests: XCTestCase {
         alternate.page = .preferences
         try await render(ManagerView(model: alternate, version: version), size: ManagerView.initialSize,
                          name: "guard-auto", manager: alternate)
-        let controller = try XCTUnwrap(ControllerBinding(identifier: "example.Skydive",
-                                                        executable: "Skydive", team: "EXAMPLE123"))
-        guardModel.configure(.quit, selected: controller)
+        let chat = SignedApp(identifier: Policy.exampleID, executable: "WeChat",
+                             team: "SAMPLE1234", path: "/Applications/WeChat.app")
+        let selected = SignedApp(identifier: "example.Skydive", executable: "Skydive",
+                                 team: "EXAMPLE123", path: "/Applications/Skydive.app")
+        let controller = try XCTUnwrap(ControllerBinding(chat: chat, controller: selected))
+        XCTAssertTrue(alternate.enableAutoQuit(controller))
         try await render(ManagerView(model: alternate, version: version), size: ManagerView.initialSize,
                          name: "guard-bound", manager: alternate)
-        simulated.apps += [AppInfo(bundleID: Policy.exampleID, name: "微信"),
+        simulated.apps += [AppInfo(bundleID: Policy.exampleID, name: "微信", executable: "WeChat",
+                                    processID: 899, launchDate: simulated.date),
                             AppInfo(bundleID: controller.identifier, executable: controller.executable,
                                     processID: 900, launchDate: simulated.date)]
         alternate.refresh()
         guardModel.dismiss()
         XCTAssertEqual(guardModel.attention, .rejected)
         try await renderPanel(alternate, name: "guard-failed")
+        try await render(PreflightView(model: alternate), name: "preflight")
+        alternate.setMaskNames(true)
+        try await render(PreflightView(model: alternate), name: "preflight-private", dark: true)
+        alternate.setMaskNames(false)
         try await render(ManagerView(model: alternate, version: version), size: ManagerView.initialSize,
                          name: "guard-check", manager: alternate)
         model.clearReview()
