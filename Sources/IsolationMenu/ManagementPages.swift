@@ -3,6 +3,20 @@ import SwiftUI
 
 struct ExportView: View {
     @ObservedObject var model: DesktopModel
+    @State private var showRules = false
+
+    private var findings: [ConfigurationReview.Finding] {
+        let items = model.review?.report.findings ?? []
+        return items.filter { $0.status != .matches } + items.filter { $0.status == .matches }
+    }
+
+    private var description: String {
+        switch model.reviewExpiry {
+        case .changed: "文件可能已修改、移动或被替换。请重新选择文件核对。"
+        case .elapsed: "上次核对已过期。请重新选择文件，确认当前设置。"
+        case nil: model.review?.result.message ?? "选择正在使用的 config.toml 进行只读核对。结果最多保留 10 分钟。"
+        }
+    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
@@ -22,21 +36,43 @@ struct ExportView: View {
             if let text = try? model.policy.fragment() {
                 VStack(spacing: 0) {
                     HStack(spacing: 12) {
-                        Text("配置片段").font(.headline)
+                        if findings.isEmpty {
+                            Text("配置片段").font(.headline)
+                        } else {
+                            Picker("查看内容", selection: $showRules) {
+                                Text("逐项核对").tag(false)
+                                Text("配置片段").tag(true)
+                            }.pickerStyle(.segmented).labelsHidden().fixedSize()
+                        }
                         Spacer()
-                        Button("复制全部") { model.copyPolicy() }
-                            .help("复制应用标识符和规则到系统剪贴板，可能同步到其他设备")
-                        Button("另存为…") { model.exportPolicy() }
+                        if !showRules && !findings.isEmpty {
+                            Button("清除结果") { model.clearReview() }
+                        } else {
+                            Button("复制全部") { model.copyPolicy() }
+                                .help("复制应用标识符和规则到系统剪贴板，可能同步到其他设备")
+                            Button("另存为…") { model.exportPolicy() }
+                        }
                     }.padding(.horizontal, 16).frame(minHeight: 44)
                     Divider()
                     ScrollView {
-                        Text(verbatim: text)
-                            .font(.system(.callout, design: .monospaced))
-                            .lineSpacing(4)
-                            .fixedSize(horizontal: false, vertical: true)
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                            .textSelection(.enabled)
-                            .padding(.horizontal, 16).padding(.vertical, 8)
+                        if !showRules && !findings.isEmpty {
+                            LazyVStack(spacing: 0) {
+                                ForEach(findings) { item in
+                                    FindingRow(item: item) {
+                                        model.select(item.id)
+                                        model.navigate(.page(.rules))
+                                    }
+                                }
+                            }.padding(.horizontal, 8)
+                        } else {
+                            Text(verbatim: text)
+                                .font(.system(.callout, design: .monospaced))
+                                .lineSpacing(4)
+                                .fixedSize(horizontal: false, vertical: true)
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                                .textSelection(.enabled)
+                                .padding(.horizontal, 16).padding(.vertical, 8)
+                        }
                     }
                     .defaultScrollAnchor(.topLeading)
                     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
@@ -59,9 +95,7 @@ struct ExportView: View {
                             Button("复制缺失项") { model.copyAddition() }
                                 .buttonStyle(.link).help("只复制所需的拒绝规则到系统剪贴板")
                         } else {
-                            SupportingText(text: model.review?.result.message ??
-                                           "选择正在使用的 config.toml，检查还缺哪些规则。助手不会改写文件。",
-                                           warning: model.reviewNeedsAttention)
+                            SupportingText(text: description, warning: model.reviewNeedsAttention)
                         }
                     }
                     Spacer(minLength: 0)
@@ -83,6 +117,34 @@ struct ExportView: View {
             SupportingText(text: "文件内容一致也无法证明客户端已加载规则，或 Skydive 已停止读屏和控制。")
         }
         .padding(24)
+        .onChange(of: model.review) { _, _ in showRules = false }
+    }
+}
+
+private struct FindingRow: View {
+    let item: ConfigurationReview.Finding
+    let open: () -> Void
+
+    var body: some View {
+        Button(action: open) {
+            HStack(spacing: 10) {
+                Image(systemName: item.status == .matches ? "equal.circle" : "exclamationmark.triangle")
+                    .foregroundStyle(item.status == .matches ? Color.secondary : Ink.warning)
+                    .accessibilityLabel(item.status == .matches ? "一致" : "不一致")
+                Text(verbatim: item.id).font(.system(.callout, design: .monospaced))
+                    .lineLimit(1).truncationMode(.middle)
+                Spacer(minLength: 4)
+                Text(item.rule.role.label).foregroundStyle(.secondary).fixedSize()
+                Text(item.fileLabel)
+                    .foregroundStyle(item.status == .matches ? Color.primary : Ink.warning)
+                    .fixedSize()
+                Image(systemName: "chevron.right").font(.caption).foregroundStyle(.secondary)
+                    .accessibilityHidden(true)
+            }.padding(.horizontal, 8).frame(minHeight: 38)
+        }
+        .buttonStyle(PanelRowStyle())
+        .help(item.id)
+        .accessibilityHint("查看应用详情")
     }
 }
 
@@ -99,6 +161,7 @@ extension ConfigurationCheck {
         case .wrongFile: "请选择名为 config.toml 的普通文件。不能用导出片段或符号链接核对。"
         case .tooLarge: "文件大于 1 MiB，已停止核对。"
         case .unreadable: "无法读取所选文件，请确认文件仍存在并有读取权限。"
+        case .fileChanged: "文件在读取期间发生变化。请保存后重新核对。"
         }
     }
 }

@@ -36,7 +36,10 @@ struct RuleDraft: Identifiable {
     }
 }
 
+enum ReviewExpiry { case changed, elapsed }
+
 struct FileReview: Equatable {
+    static let lifetime: TimeInterval = 600
     let report: ConfigurationReview
     let time: Date
     var result: ConfigurationCheck { report.result }
@@ -57,7 +60,7 @@ extension DesktopModel {
     func navigate(_ destination: MenuLink) -> Bool {
         // An editor belongs to the shared manager window. A second command
         // should bring it forward without losing the original draft.
-        guard draft == nil, removing == nil else { return false }
+        guard draft == nil, removing == nil, pendingRestore == nil else { return false }
         notice = nil
         switch destination {
         case .page(let next):
@@ -94,7 +97,7 @@ extension DesktopModel {
     }
 
     func beginAdding() {
-        guard !damagedPreferences, draft == nil else { return }
+        guard !damagedPreferences, draft == nil, pendingRestore == nil else { return }
         draft = RuleDraft(role: roleFilter ?? .deny)
     }
 

@@ -44,6 +44,9 @@ struct ManagerView: View {
                     if model.lastRemoval != nil, model.page == .rules {
                         Button("撤销移除") { model.undoRemoval() }
                     }
+                    if model.lastRestore != nil, model.page == .preferences {
+                        Button("撤销恢复") { model.undoRestore() }
+                    }
                     SymbolButton(symbol: "xmark", name: "收起提示", size: 24) { model.notice = nil }
                 }
                 .padding(.horizontal, 16).padding(.vertical, 6)
@@ -53,6 +56,9 @@ struct ManagerView: View {
         .frame(minWidth: Self.minimumSize.width, minHeight: Self.minimumSize.height)
         .sheet(item: $model.draft) { draft in
             RuleSheet(model: model, draft: draft)
+        }
+        .sheet(item: $model.pendingRestore) { plan in
+            RestoreSheet(model: model, plan: plan)
         }
         .alert(item: $model.removing) { rule in
             Alert(title: Text("移除这条本地规则？"), message: Text(rule.id + "\n不会改动已导出的配置。"),

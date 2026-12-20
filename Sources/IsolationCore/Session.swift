@@ -46,12 +46,14 @@ public enum Event: Equatable, Sendable {
     case policyChanged, rejectedRule, invalidBundle, saveFailed, exported, exportFailed
     case loginChanged, approvalNeeded, loginFailed
     case muted, resumed, controllerAppeared, controllerGone, clipboardFailed, fileMatched, fileMismatch
+    case riskChanged, fileChanged, backupSaved, backupRejected, backupRestored, restoreUndone
 
     public var category: Category {
         switch self {
         case .state(.targetInFront), .state(.coexistence), .state(.unavailable), .controllerAppeared,
              .possibleTarget, .badArchive, .rejectedRule, .invalidBundle, .saveFailed, .exportFailed,
-             .approvalNeeded, .loginFailed, .clipboardFailed, .fileMismatch: .warning
+             .approvalNeeded, .loginFailed, .clipboardFailed, .fileMismatch,
+             .riskChanged, .fileChanged, .backupRejected: .warning
         case .state, .controllerGone: .activity
         default: .settings
         }

@@ -134,8 +134,16 @@ public struct Observation: Equatable, Sendable {
     }
 
     public func shouldAlert(after previous: Observation) -> Bool {
-        conflict && (!previous.conflict ||
-            (state == .targetInFront && previous.state != .targetInFront) ||
-            (agentCount > 0 && previous.agentCount == 0))
+        guard conflict else { return false }
+        if !previous.conflict { return true }
+        // A second target or a newly visible helper can join a session
+        // without changing its overall state. Repeated instances and
+        // workspace refreshes of the same application need no second alert.
+        let known = Set(previous.matches.map(\.id))
+        let active = Set(previous.matches.filter { $0.isActive && $0.kind == .target }.map(\.id))
+        return matches.contains {
+            ($0.kind != .host && !known.contains($0.id)) ||
+            ($0.kind == .target && $0.isActive && !active.contains($0.id))
+        }
     }
 }

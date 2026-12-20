@@ -36,7 +36,7 @@ struct OptionsView: View {
             Section("提醒与启动") {
                 Toggle(isOn: Binding(get: { model.policy.audibleAlert }, set: { model.setSound($0) })) {
                     Text("共存时播放提示音")
-                    Text("首次同时运行、发现控制端或目标切到前台时提醒。")
+                    Text("首次共存、新增目标或控制端、切换到目标时提醒。")
                 }.disabled(model.damagedPreferences)
                 if model.policy.audibleAlert {
                     LabeledContent("定时静音") { AlertMenu(model: model) }
@@ -50,6 +50,22 @@ struct OptionsView: View {
                 }
                 Button("打开登录项设置…") { SMAppService.openSystemSettingsLoginItems() }
             }
+            Section("规则备份") {
+                LabeledContent {
+                    HStack {
+                        Button("备份…") { model.saveBackup() }
+                            .disabled((try? model.policy.fragment()) == nil)
+                        Button("恢复…") { model.chooseBackup() }
+                            .disabled(model.readingBackup)
+                    }
+                } label: {
+                    Text("应用名单与严格模式")
+                    Text("仅备份本地规则。恢复前可预览差异。")
+                }
+                if model.lastRestore != nil {
+                    Button("撤销上次恢复") { model.undoRestore() }
+                }
+            }.disabled(model.damagedPreferences)
             Section("隐私与安全性") {
                 LabeledContent {
                     Button("系统设置…") { model.openSystemSettings() }

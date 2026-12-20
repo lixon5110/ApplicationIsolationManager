@@ -31,6 +31,12 @@ final class DesktopModel: ObservableObject {
     @Published private(set) var lastRemoval: Rule?
     @Published private(set) var review: FileReview?
     @Published private(set) var checkingFile = false
+    @Published private(set) var reviewExpiry: ReviewExpiry?
+    @Published var pendingRestore: RuleRestore?
+    @Published private(set) var lastRestore: RuleRestore?
+    @Published private(set) var readingBackup = false
+    private var fileWatch: ConfigurationWatch?
+    private var expiryTask: Task<Void, Never>?
     private var reviewRevision = UUID()
 
     private let preferences: UserDefaults
@@ -77,13 +83,20 @@ final class DesktopModel: ObservableObject {
             NSWorkspace.didActivateApplicationNotification,
             NSWorkspace.didDeactivateApplicationNotification,
             NSWorkspace.didWakeNotification,
+            NSWorkspace.willSleepNotification,
+            NSWorkspace.sessionDidResignActiveNotification,
             NSWorkspace.sessionDidBecomeActiveNotification,
             NSWorkspace.activeSpaceDidChangeNotification
         ]
         for name in updates {
+            let invalidatesReview = name == NSWorkspace.didWakeNotification ||
+                name == NSWorkspace.willSleepNotification || name == NSWorkspace.sessionDidResignActiveNotification
             workspace.notificationCenter.publisher(for: name)
                 .sink { [weak self] _ in
-                    Task { @MainActor [weak self] in self?.refresh() }
+                    Task { @MainActor [weak self] in
+                        if invalidatesReview { self?.expireReview(.elapsed) }
+                        self?.refresh()
+                    }
                 }
                 .store(in: &subscriptions)
         }
@@ -113,6 +126,7 @@ final class DesktopModel: ObservableObject {
     func refresh() {
         let date = now()
         checkDeadline(at: date)
+        checkReviewAge(at: date)
         let infos = readApps()
         let options = Set(infos.compactMap(\.bundleID).filter(Policy.validID)).sorted()
         if options != choices { choices = options }
@@ -128,6 +142,9 @@ final class DesktopModel: ObservableObject {
                 journal.append(current.hostOnly ? .controllerGone : .controllerAppeared, at: date)
             }
             let alert = current.shouldAlert(after: snapshot)
+            if alert && snapshot.state == current.state && snapshot.hostOnly == current.hostOnly {
+                journal.append(.riskChanged, at: date)
+            }
             session.update(conflict: current.conflict, at: date)
             snapshot = current
             if alert && policy.audibleAlert && !session.isMuted(at: date) { playSound() }
@@ -216,9 +233,9 @@ final class DesktopModel: ObservableObject {
                 throw CocoaError(.fileWriteUnknown)
             }
             if reset || next.rules != policy.rules || next.restrictOthers != policy.restrictOthers {
-                review = nil
-                reviewRevision = UUID()
+                clearReview()
                 lastRemoval = nil
+                lastRestore = nil
             }
             policy = next
             damagedPreferences = false
@@ -300,8 +317,8 @@ final class DesktopModel: ObservableObject {
 
     func checkConfiguration(_ url: URL) async {
         guard !checkingFile, !damagedPreferences else { return }
+        clearReview()
         checkingFile = true
-        review = nil
         let revision = reviewRevision
         let expected = policy
         let scoped = url.startAccessingSecurityScopedResource()
@@ -309,16 +326,134 @@ final class DesktopModel: ObservableObject {
             if scoped { url.stopAccessingSecurityScopedResource() }
             checkingFile = false
         }
+        let invalidate: @Sendable () -> Void = { [weak self] in
+            Task { @MainActor [weak self] in
+                guard let self, self.reviewRevision == revision else { return }
+                self.expireReview(.changed)
+            }
+        }
         let result = await Task.detached(priority: .userInitiated) {
-            ConfigurationCheck.review(url, policy: expected)
+            ConfigurationCheck.reviewingChanges(at: url, policy: expected, onChange: invalidate)
         }.value
         guard revision == reviewRevision else { return }
-        recordReview(result)
+        fileWatch = result.watch
+        recordReview(result.report)
     }
 
     func recordReview(_ report: ConfigurationReview) {
-        review = FileReview(report: report, time: now())
-        journal.append(report.result == .matches ? .fileMatched : .fileMismatch, at: now())
+        let date = now()
+        reviewExpiry = nil
+        review = FileReview(report: report, time: date)
+        journal.append(report.result == .matches ? .fileMatched : .fileMismatch, at: date)
+        expiryTask?.cancel()
+        expiryTask = Task { @MainActor [weak self] in
+            do { try await Task.sleep(for: .seconds(FileReview.lifetime)) } catch { return }
+            self?.expireReview(.elapsed)
+        }
+    }
+
+    private func checkReviewAge(at date: Date) {
+        guard let time = review?.time else { return }
+        let age = date.timeIntervalSince(time)
+        if age < 0 || age >= FileReview.lifetime { expireReview(.elapsed) }
+    }
+
+    func expireReview(_ reason: ReviewExpiry) {
+        guard review != nil || checkingFile else { return }
+        clearReview()
+        reviewExpiry = reason
+        if reason == .changed { journal.append(.fileChanged, at: now()) }
+    }
+
+    func clearReview() {
+        expiryTask?.cancel()
+        expiryTask = nil
+        fileWatch = nil
+        review = nil
+        reviewExpiry = nil
+        reviewRevision = UUID()
+        notice = nil
+    }
+
+    func chooseBackup() {
+        guard !damagedPreferences, !readingBackup, pendingRestore == nil else { return }
+        let panel = NSOpenPanel()
+        panel.title = "预览规则备份"
+        panel.prompt = "查看更改"
+        panel.message = "选择助手导出的 JSON 文件。确认之前不会更改规则。"
+        panel.allowedContentTypes = [.json]
+        panel.allowsMultipleSelection = false
+        panel.canChooseDirectories = false
+        panel.resolvesAliases = false
+        guard panel.runModal() == .OK, let file = panel.url else { return }
+        Task { await previewBackup(file) }
+    }
+
+    func previewBackup(_ file: URL) async {
+        guard !readingBackup, !damagedPreferences, pendingRestore == nil, draft == nil, removing == nil else { return }
+        readingBackup = true
+        let scoped = file.startAccessingSecurityScopedResource()
+        defer {
+            if scoped { file.stopAccessingSecurityScopedResource() }
+            readingBackup = false
+        }
+        do {
+            let backup = try await Task.detached(priority: .userInitiated) {
+                try RuleBackup(reading: file)
+            }.value
+            guard draft == nil, removing == nil else { return }
+            let plan = RuleRestore(current: policy, proposed: backup)
+            notice = plan.isUnchanged ? "备份与当前规则相同。" : nil
+            if !plan.isUnchanged { pendingRestore = plan }
+        } catch {
+            journal.append(.backupRejected, at: now())
+            notice = "无法导入。请选择完整的规则备份，限 1 MiB、2,048 条规则，不接受符号链接。"
+        }
+    }
+
+    func restoreRules(_ plan: RuleRestore) {
+        guard pendingRestore?.id == plan.id else { return }
+        pendingRestore = nil
+        guard let next = try? plan.applying(to: policy) else {
+            notice = "本地规则已更改，请重新预览备份。"
+            return
+        }
+        if save(next) {
+            lastRestore = plan
+            selectInitialRule()
+            journal.append(.backupRestored, at: now())
+            notice = "已恢复本地规则。请重新核对外部配置。"
+        }
+    }
+
+    func undoRestore() {
+        guard let next = try? lastRestore?.undoing(in: policy), save(next) else { return }
+        selectInitialRule()
+        journal.append(.restoreUndone, at: now())
+        notice = "已撤销上次恢复。"
+    }
+
+    private func selectInitialRule() {
+        select(policy.rules.first(where: { $0.id == Policy.exampleID })?.id ?? policy.rules.first?.id)
+    }
+
+    func saveBackup() {
+        guard !damagedPreferences, (try? policy.fragment()) != nil else { return }
+        let panel = NSSavePanel()
+        panel.title = "备份本地规则"
+        panel.prompt = "创建备份"
+        panel.allowedContentTypes = [.json]
+        panel.nameFieldStringValue = "AIM-Rules.json"
+        panel.message = "包含应用标识符、类别和严格模式。请妥善保存此文件。"
+        guard panel.runModal() == .OK, let file = panel.url else { return }
+        do {
+            try RuleBackup(policy).save(to: file)
+            journal.append(.backupSaved, at: now())
+            notice = "已备份本地规则。"
+        } catch {
+            journal.append(.exportFailed, at: now())
+            notice = "备份失败。请使用新文件名并检查规则数量。"
+        }
     }
 }
 
@@ -361,6 +496,7 @@ extension DesktopModel {
     }
 
     func copyAddition() {
+        checkReviewAge(at: now())
         guard !damagedPreferences, let addition = review?.report.addition else { return }
         let place = addition.placement == .endOfFile ? "文件末尾" : "已有的应用规则表内"
         copyText(addition.snippet, notice: "已复制缺失项，请粘贴到" + place + "。")

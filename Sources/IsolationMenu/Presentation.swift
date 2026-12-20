@@ -69,13 +69,28 @@ extension DesktopModel {
         if damagedPreferences { return "本地规则损坏" }
         if (try? policy.fragment()) == nil { return "待完善" }
         if checkingFile { return "核对中…" }
+        if reviewExpiry == .changed { return "文件已变更" }
+        if reviewExpiry == .elapsed { return "请重新核对" }
         guard let review else { return "未核对" }
+        if hasAllowedTarget { return "文件中有允许项" }
         if review.report.addition != nil { return "缺少拒绝项" }
         return review.result == .matches ? "上次核对一致" : "需要检查"
     }
 
+    var hasAllowedTarget: Bool {
+        review?.report.findings.contains { $0.rule.role == .deny && $0.status == .opposite } == true
+    }
+
+    func fileLabel(for rule: Rule) -> String {
+        if rule.role == .allow && !policy.restrictOthers { return "普通模式不导出" }
+        guard let finding = review?.report.findings.first(where: { $0.rule == rule }) else {
+            return reviewLabel
+        }
+        return finding.fileLabel
+    }
+
     var reviewNeedsAttention: Bool {
-        damagedPreferences || (try? policy.fragment()) == nil ||
+        damagedPreferences || reviewExpiry != nil || (try? policy.fragment()) == nil ||
             (review != nil && review?.result != .matches)
     }
 
@@ -117,6 +132,7 @@ extension DesktopModel {
         if damagedPreferences { return "本地规则损坏，暂用示例监测。请重置规则。" }
         if policy.identifiers(.deny).isEmpty { return "尚未添加拒绝目标，请先设置应用名单。" }
         if snapshot.unverifiedTargetCount > 0 { return "目标未匹配精确标识符，请核对应用名单。" }
+        if hasAllowedTarget { return "所选文件允许了本地拒绝的应用，请检查配置。" }
         return nil
     }
 
@@ -227,6 +243,22 @@ extension IsolationCore.Event {
         case .clipboardFailed: "无法复制规则片段"
         case .fileMatched: "所选文件与本地规则一致"
         case .fileMismatch: "配置文件需要检查"
+        case .riskChanged: "共存期间新增目标、控制端或切换了前台目标"
+        case .fileChanged: "所选文件发生变化，核对结果已清除"
+        case .backupSaved: "已备份本地规则"
+        case .backupRejected: "无法读取有效规则备份"
+        case .backupRestored: "已从备份恢复本地规则"
+        case .restoreUndone: "已撤销规则恢复"
+        }
+    }
+}
+
+extension ConfigurationReview.Finding {
+    var fileLabel: String {
+        switch status {
+        case .missing: "缺少规则"
+        case .spelling: "大小写不符"
+        case .matches, .opposite: actual == .deny ? "文件中为 deny" : "文件中为 allow"
         }
     }
 }

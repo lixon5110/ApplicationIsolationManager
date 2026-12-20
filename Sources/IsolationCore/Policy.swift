@@ -65,6 +65,10 @@ public struct Policy: Equatable, Sendable {
         Set(rules.filter { $0.role == role }.map(\.id))
     }
 
+    public var exportedRules: [Rule] {
+        rules.filter { $0.role == .deny || (restrictOthers && $0.role == .allow) }
+    }
+
     public func fragment() throws -> String {
         guard !identifiers(.deny).isEmpty else { throw PolicyError.missingDeny }
         if restrictOthers && identifiers(.allow).isEmpty { throw PolicyError.missingAllow }
@@ -73,7 +77,7 @@ public struct Policy: Equatable, Sendable {
             lines += ["[computer_use]", "default_app_access = \"deny\"", ""]
         }
         lines.append("[computer_use.macos.bundle_ids]")
-        for rule in rules where rule.role == .deny || (restrictOthers && rule.role == .allow) {
+        for rule in exportedRules {
             lines.append("\"\(rule.id)\" = \"\(rule.role.rawValue)\"")
         }
         return lines.joined(separator: "\n") + "\n"
@@ -103,8 +107,18 @@ public struct Policy: Equatable, Sendable {
     public init(decoding data: Data) throws {
         let archive = try JSONDecoder().decode(Archive.self, from: data)
         guard archive.version == 1 else { throw PolicyError.unsupportedVersion }
-        for rule in archive.rules { try add(rule) }
-        restrictOthers = archive.restrictOthers
-        audibleAlert = archive.audibleAlert
+        try self.init(validating: archive.rules, restrictOthers: archive.restrictOthers,
+                      audibleAlert: archive.audibleAlert)
+    }
+
+    init(validating items: [Rule], restrictOthers: Bool, audibleAlert: Bool) throws {
+        var seen = Set<String>()
+        for rule in items {
+            guard Self.validID(rule.id) else { throw PolicyError.invalidIdentifier }
+            guard seen.insert(rule.id.lowercased()).inserted else { throw PolicyError.duplicate }
+        }
+        rules = items.sorted { $0.id < $1.id }
+        self.restrictOthers = restrictOthers
+        self.audibleAlert = audibleAlert
     }
 }

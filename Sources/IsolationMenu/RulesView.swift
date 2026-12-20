@@ -192,8 +192,7 @@ private struct RuleInspector: View {
                         HStack {
                             Text("Computer Use 配置")
                             Spacer()
-                            Text(rule.role == .allow && !model.policy.restrictOthers
-                                 ? "普通模式不导出" : model.reviewLabel)
+                            Text(model.fileLabel(for: rule))
                             Image(systemName: "chevron.right").font(.caption.weight(.semibold))
                         }
                         .contentShape(Rectangle())

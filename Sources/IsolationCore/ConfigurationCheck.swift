@@ -1,10 +1,5 @@
 import Foundation
 import TOMLDecoder
-#if canImport(Darwin)
-import Darwin
-#else
-import Glibc
-#endif
 
 public struct ConfigurationReview: Equatable, Sendable {
     public struct Addition: Equatable, Sendable {
@@ -14,11 +9,28 @@ public struct ConfigurationReview: Equatable, Sendable {
         public let snippet: String
     }
 
+    /// Project onto local rules only. A misspelling never counts as an exact match.
+    public struct Finding: Equatable, Identifiable, Sendable {
+        public enum Status: Sendable { case matches, opposite, spelling, missing }
+        public let rule: Rule
+        public let status: Status
+        public var id: String { rule.id }
+        public var actual: Role? {
+            switch status {
+            case .matches: rule.role
+            case .opposite: rule.role == .deny ? .allow : .deny
+            case .missing, .spelling: nil
+            }
+        }
+    }
+
     public let result: ConfigurationCheck
     public let addition: Addition?
+    public let findings: [Finding]
 
-    public init(_ result: ConfigurationCheck, addition: Addition? = nil) {
+    init(_ result: ConfigurationCheck, findings: [Finding] = [], addition: Addition? = nil) {
         self.result = result
+        self.findings = findings
         self.addition = addition
     }
 }
@@ -27,7 +39,7 @@ public struct ConfigurationReview: Equatable, Sendable {
 /// no assertion about client loading, policy precedence or input enforcement.
 public enum ConfigurationCheck: Equatable, Sendable {
     case matches, incompletePolicy, missingRule, differentRule, differentDefault
-    case extraAllowedApp, invalidFile, unreadable, tooLarge, wrongFile
+    case extraAllowedApp, invalidFile, unreadable, tooLarge, wrongFile, fileChanged
 
     public static let maximumBytes = 1_048_576
 
@@ -44,100 +56,116 @@ public enum ConfigurationCheck: Equatable, Sendable {
         let computer_use: Use?
     }
 
-    /// The caller passes only the file picked in NSOpenPanel. No path, source
-    /// text, unrelated settings or decoder diagnostic is returned or persisted.
     public static func read(_ url: URL, policy: Policy) -> Self {
         review(url, policy: policy).result
     }
 
     public static func review(_ url: URL, policy: Policy) -> ConfigurationReview {
+        review(url, policy: policy, onOpen: nil)
+    }
+
+    #if os(macOS)
+    /// Arm the invalidation source before reading. A replacement cannot silently
+    /// turn the next file at the same path into a previously checked file.
+    public static func reviewingChanges(
+        at url: URL, policy: Policy, onChange: @escaping @Sendable () -> Void
+    ) -> (report: ConfigurationReview, watch: ConfigurationWatch?) {
+        var watch: ConfigurationWatch?
+        let report = review(url, policy: policy) { descriptor in
+            watch = try ConfigurationWatch(file: url, matching: descriptor, onChange: onChange)
+        }
+        return (report, report.findings.isEmpty ? nil : watch)
+    }
+    #endif
+
+    private static func review(_ url: URL, policy: Policy,
+                               onOpen: ((Int32) throws -> Void)?) -> ConfigurationReview {
         guard url.isFileURL, url.lastPathComponent == "config.toml" else { return .init(.wrongFile) }
         do {
-            // URL resource values may be cached even after a file is replaced.
-            // Inspect the opened descriptor and never follow a final symlink.
-            let descriptor: Int32 = url.withUnsafeFileSystemRepresentation { name in
-                guard let name else { return -1 }
-                return open(name, O_RDONLY | O_NOFOLLOW | O_NONBLOCK | O_CLOEXEC)
-            }
-            guard descriptor >= 0 else { return .init(errno == ELOOP ? .wrongFile : .unreadable) }
-            let file = FileHandle(fileDescriptor: descriptor, closeOnDealloc: true)
-            defer { try? file.close() }
-            var info = stat()
-            guard fstat(descriptor, &info) == 0 else { return .init(.unreadable) }
-            guard (info.st_mode & S_IFMT) == S_IFREG else { return .init(.wrongFile) }
-            if info.st_size > maximumBytes { return .init(.tooLarge) }
-            var bytes = Data()
-            while bytes.count <= maximumBytes {
-                guard let chunk = try file.read(upToCount: min(65536, maximumBytes + 1 - bytes.count)),
-                      !chunk.isEmpty else { break }
-                bytes.append(chunk)
-            }
+            let bytes = try SelectedFile.read(url, limit: maximumBytes, onOpen: onOpen)
             return assessment(bytes, policy: policy)
-        } catch {
-            return .init(.unreadable)
-        }
+        } catch SelectedFile.Failure.unsupported { return .init(.wrongFile) }
+        catch SelectedFile.Failure.tooLarge { return .init(.tooLarge) }
+        catch SelectedFile.Failure.changed { return .init(.fileChanged) }
+        catch { return .init(.unreadable) }
     }
 
     public static func inspect(_ bytes: Data, policy: Policy) -> Self {
-        guard bytes.count <= maximumBytes else { return .tooLarge }
-        guard (try? policy.fragment()) != nil else { return .incompletePolicy }
+        analyze(bytes, policy: policy, suggest: false).result
+    }
+
+    public static func assessment(_ bytes: Data, policy: Policy) -> ConfigurationReview {
+        analyze(bytes, policy: policy, suggest: true)
+    }
+
+    private static func analyze(_ bytes: Data, policy: Policy, suggest: Bool) -> ConfigurationReview {
+        guard bytes.count <= maximumBytes else { return .init(.tooLarge) }
+        guard (try? policy.fragment()) != nil else { return .init(.incompletePolicy) }
         guard let text = String(data: bytes, encoding: .utf8),
-              let doc = try? TOMLDecoder().decode(Document.self, from: text) else { return .invalidFile }
-        guard let use = doc.computer_use, let rules = use.macos?.bundle_ids else { return .missingRule }
+              let doc = try? TOMLDecoder().decode(Document.self, from: text) else { return .init(.invalidFile) }
+        let use = doc.computer_use
+        let existing = use?.macos?.bundle_ids
+        let rules = existing ?? [:]
         var normalized = Set<String>()
         for id in rules.keys {
             guard Policy.validID(id), normalized.insert(id.lowercased()).inserted else {
-                return .invalidFile
+                return .init(.invalidFile)
             }
         }
-        var missing = false
-        for rule in policy.rules where rule.role == .deny || (rule.role == .allow && policy.restrictOthers) {
-            guard let decision = rules[rule.id] else { missing = true; continue }
-            guard decision.rawValue == rule.role.rawValue else { return .differentRule }
+        var findings = [ConfigurationReview.Finding]()
+        for rule in policy.exportedRules {
+            let status: ConfigurationReview.Finding.Status
+            if let decision = rules[rule.id] {
+                status = decision.rawValue == rule.role.rawValue ? .matches : .opposite
+            } else {
+                status = normalized.contains(rule.id.lowercased()) ? .spelling : .missing
+            }
+            findings.append(.init(rule: rule, status: status))
         }
-        guard (use.default_app_access == .deny) == policy.restrictOthers else { return .differentDefault }
+        if findings.contains(where: { $0.status == .opposite }) {
+            return .init(.differentRule, findings: findings)
+        }
+        guard (use?.default_app_access == .deny) == policy.restrictOthers else {
+            return .init(.differentDefault, findings: findings)
+        }
         if policy.restrictOthers {
             let allowed = policy.identifiers(.allow)
             if rules.contains(where: { $0.value == .allow && !allowed.contains($0.key) }) {
-                return .extraAllowedApp
+                return .init(.extraAllowedApp, findings: findings)
             }
         }
-        return missing ? .missingRule : .matches
+        let missing = findings.filter { $0.status != .matches }
+        guard !missing.isEmpty else { return .init(.matches, findings: findings) }
+        let addition: ConfigurationReview.Addition?
+        if suggest, !policy.restrictOthers, missing.allSatisfy({ $0.status == .missing }) {
+            addition = insertion(in: text, hasTable: existing != nil, ids: missing.map(\.id), policy: policy)
+        } else {
+            addition = nil
+        }
+        return .init(.missingRule, findings: findings, addition: addition)
     }
 
-    /// Suggest an insertion only when the complete file still parses and
-    /// every expected decision matches after a dry run. No broadening of
-    /// access, replacement of existing keys, or editing of the selected file.
-    public static func assessment(_ bytes: Data, policy: Policy) -> ConfigurationReview {
-        let result = inspect(bytes, policy: policy)
-        guard result == .missingRule, !policy.restrictOthers,
-              let text = String(data: bytes, encoding: .utf8),
-              let doc = try? TOMLDecoder().decode(Document.self, from: text) else {
-            return .init(result)
-        }
-        let existing = doc.computer_use?.macos?.bundle_ids
-        let ids = policy.identifiers(.deny).filter { existing?[$0] == nil }.sorted()
-        guard !ids.isEmpty else { return .init(result) }
+    /// Only offer a conservative insertion if the full document passes a dry run.
+    private static func insertion(in text: String, hasTable: Bool, ids: [String],
+                                  policy: Policy) -> ConfigurationReview.Addition? {
         let rows = ids.map { "\"\($0)\" = \"deny\"\n" }.joined()
         let table = "[computer_use.macos.bundle_ids]"
         let addition: ConfigurationReview.Addition
         let candidate: String
-        if existing == nil {
+        if !hasTable {
             addition = .init(placement: .endOfFile, snippet: table + "\n" + rows)
             candidate = text + "\n" + addition.snippet
         } else {
-            // Only offer an insertion next to a single, unambiguous literal
-            // header. Skip dotted/inline forms or a second lookalike in a string.
             let lines = text.split(omittingEmptySubsequences: false, whereSeparator: \.isNewline)
             let headers = lines.filter {
                 let code = $0.prefix(while: { $0 != "#" })
                 return code.trimmingCharacters(in: .whitespaces) == table
             }
-            guard headers.count == 1, let header = headers.first else { return .init(result) }
+            guard headers.count == 1, let header = headers.first else { return nil }
             addition = .init(placement: .existingTable, snippet: rows)
             candidate = String(text[..<header.endIndex]) + "\n" + rows + String(text[header.endIndex...])
         }
-        guard inspect(Data(candidate.utf8), policy: policy) == .matches else { return .init(result) }
-        return .init(result, addition: addition)
+        guard inspect(Data(candidate.utf8), policy: policy) == .matches else { return nil }
+        return addition
     }
 }
