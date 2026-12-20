@@ -71,6 +71,72 @@ internal static class GuiTests
         Layout();
     }
 
+    // Only drive our own WPF controls. ShowDialog runs a nested dispatcher,
+    // so queue the inspection before pressing the button that opens it.
+    private static void Sheet(ManagerWindow main, string opener, bool proceed = false,
+                              Action<Window>? inspect = null)
+    {
+        Exception? failure = null;
+        bool seen = false;
+        Dispatcher.CurrentDispatcher.BeginInvoke(DispatcherPriority.ApplicationIdle, new Action(() =>
+        {
+            var dialog = main.OwnedWindows.Cast<Window>().FirstOrDefault();
+            try
+            {
+                That(dialog != null && dialog.IsVisible && main.InDialog, "modal opened for " + opener);
+                seen = true;
+                That(Find(dialog!, "Cancel") is Button { IsCancel: true }, "cancel available for " + opener);
+                inspect?.Invoke(dialog!);
+                Click(dialog!, proceed ? "Proceed" : "Cancel");
+            }
+            catch (Exception e) { failure = e; }
+            finally { if (dialog?.IsVisible == true) dialog.Close(); }
+        }));
+        Click(main, opener);
+        if (failure != null) throw new InvalidOperationException("Dialog failed for " + opener, failure);
+        That(seen && !main.InDialog, "returned from " + opener);
+    }
+
+    private static void RuleEditor(ManagerWindow main, GuardSession model, string lang)
+    {
+        const string valid = "Example.Chat_123456789abcd!App";
+        That(Find(main, "ReviewFile")?.IsEnabled == false, "empty list cannot look checked");
+        Click(main, "AddAumid");
+        var input = (TextBox)Find(main, "AumidInput")!;
+        input.Text = "An app display name";
+        Click(main, "SaveAumid");
+        That(model.Options.Rules.Length == 0 && input.IsVisible, "invalid input stays editable");
+        input.Text = valid;
+        Click(main, "Tab0");
+        Click(main, "Tab1");
+        That((Find(main, "AumidInput") as TextBox)?.Text == valid, "draft survives navigation");
+        Click(main, "SaveAumid");
+        That(model.Options.Rules.Single() == AppRule.Packaged(valid) && Find(main, "AumidInput") == null,
+            "Deny is the default for a new Store rule");
+        Click(main, "StrictMode");
+        That(!model.Options.Strict && (Find(main, "StrictMode") as CheckBox)?.IsChecked == false,
+            "strict mode cannot leave no explicit allow");
+        Sheet(main, "ShowSnippet", inspect: dialog =>
+        {
+            var box = (TextBox)Find(dialog, "Snippet")!;
+            That(box.IsReadOnly && box.Text.Replace("\r\n", "\n").Trim() ==
+                     WindowsPolicy.Generate(model.Options.Rules, false).Replace("\r\n", "\n").Trim(),
+                "preview matches generated policy");
+            Capture(dialog, lang + "-snippet");
+        });
+        Sheet(main, "EditRule0");
+        That(model.Options.Rules.Single().Deny, "cancel keeps denial");
+        Sheet(main, "EditRule0", true);
+        That(!model.Options.Rules.Single().Deny, "explicit approval changes decision");
+        Sheet(main, "StrictMode", true);
+        That(model.Options.Strict, "strict mode after explicit allow");
+        Click(main, "RemoveRule0");
+        That(model.Options.Rules.Length == 1, "last strict allow is protected");
+        Sheet(main, "StrictMode", true);
+        Sheet(main, "RemoveRule0", true);
+        That(!model.Options.Strict && model.Options.Rules.Length == 0, "remove after disabling strict mode");
+    }
+
     private static void Capture(Window window, string name, double scale = 1.5)
     {
         Layout();
@@ -198,7 +264,17 @@ internal static class GuiTests
                 Click(masked, "Dismiss");
                 Click(main, "ModeObserve");
                 That(model.Options.Mode == GuardMode.Observe, "observe");
+                Sheet(main, "ModeAutoQuit", inspect: dialog => Capture(dialog, lang + "-consent"));
+                That(model.Options.Mode == GuardMode.Observe && model.Options.Binding == null &&
+                     (Find(main, "ModeObserve") as RadioButton)?.IsChecked == true,
+                     "cancelled setup cannot arm Auto Quit");
                 host.Open(3);
+                Click(main, en ? "Languagezh" : "Languageen");
+                That(main.Title == (en ? "Skydive 微信守护" : "Skydive Guard for WeChat"),
+                    "language switches immediately without reopening");
+                Click(main, "Language" + lang);
+                That(main.Title == (en ? "Skydive Guard for WeChat" : "Skydive 微信守护"),
+                    "language can be restored");
                 Click(main, "Mask");
                 Click(main, "Sound");
                 Click(main, "Mute");
@@ -210,6 +286,7 @@ internal static class GuiTests
                 That(shortcut.State() == StartupState.Off, "turn off shortcut in test folder");
                 host.Open(1);
                 Capture(main, lang + "-empty-rules");
+                RuleEditor(main, model, lang);
                 var rule = AppRule.Executable("CN=Example Publisher, O=Example", "Example Chat", "Weixin.exe");
                 That(model.Save(model.Options with { Rules = new[] { rule } }), "add synthetic policy");
                 string path = Path.Combine(folder, "config.toml");
@@ -221,6 +298,9 @@ internal static class GuiTests
                 Capture(main, lang + "-rules");
                 host.Open(2);
                 Capture(main, lang + "-activity");
+                Sheet(main, "Clear", true);
+                That(model.Entries.Count == 0 && model.Options.Rules.Length == 1,
+                    "clearing activity leaves policies alone");
                 host.Open(0);
                 var pair = new PairBinding(new(@"C:\Test\Weixin.exe", "CN=Example", "Chat", chat.Name, new string('A', 64)),
                     new(@"C:\Test\Skydive.exe", "CN=Example", "App", controller.Name, new string('B', 64)));
@@ -235,6 +315,11 @@ internal static class GuiTests
                 Capture(main, lang + "-compact", 2.0);
                 Theme.Palette(false, true);
                 Capture(main, lang + "-contrast");
+                Sheet(main, "ModeRemind");
+                That(model.Options.Binding == pair, "cancel preserves binding");
+                Sheet(main, "ModeRemind", true);
+                That(model.Options.Binding == null && model.Options.Mode == GuardMode.Remind,
+                    "confirmed mode change revokes binding");
                 main.Close();
                 That(!main.IsVisible && host.TrayVisible, "closing settings keeps tray");
                 host.Open(0);

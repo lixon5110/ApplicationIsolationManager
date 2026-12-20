@@ -9,7 +9,7 @@
     <ApplicationManifest>../Desktop/app.manifest</ApplicationManifest>
   </PropertyGroup>
   <ItemGroup>
-    <Compile Include="Check.cs;WindowsAppsTests.cs;GuiTests.cs;SessionTests.cs;WindowsTests.cs" />
+    <Compile Include="Check.cs;WindowsAppsTests.cs;GuiTests.cs;SessionTests.cs;WindowsTests.cs;LaunchTests.cs" />
     <ProjectReference Include="../Core/Guard.Core.csproj" />
     <ProjectReference Include="../Desktop/SkydiveWeChatGuard.csproj" />
     <Reference Include="System.Windows.Forms" />

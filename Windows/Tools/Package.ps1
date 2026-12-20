@@ -114,15 +114,22 @@ function Test-GuardInstall {
         }
         if (!(Test-Path -LiteralPath $menu) -or (Test-Path -LiteralPath $desktop) -ne $DesktopIcon -or
             (Test-Path -LiteralPath $login)) { throw "Unexpected shortcuts for $Language." }
-        $shell = New-Object -ComObject WScript.Shell
+        # Shell.Application reads the Unicode shell link, including paths outside
+        # the current ANSI code page.
+        $shell = New-Object -ComObject Shell.Application
         $links = @($menu)
         if ($DesktopIcon) { $links += $desktop }
         foreach ($link in $links) {
-            $item = $shell.CreateShortcut($link)
-            if ($item.TargetPath -ne (Join-Path $target 'SkydiveWeChatGuard.exe') -or $item.Arguments) {
-                throw 'The installed shortcut has an unexpected target or arguments.'
+            $entry = $shell.NameSpace((Split-Path -Parent $link)).ParseName((Split-Path -Leaf $link))
+            $item = $entry.GetLink
+            $expectedPath = Join-Path $target 'SkydiveWeChatGuard.exe'
+            if ($item.Path -ne $expectedPath -or $item.Arguments) {
+                throw "Link $link points to [$($item.Path)] with [$($item.Arguments)]. Expected [$expectedPath]."
             }
         }
+        $tester = Join-Path $root 'Tests\bin\Guard.WindowsTests\Release\net48\Guard.WindowsTests.exe'
+        & $tester --verify-installed (Join-Path $target 'SkydiveWeChatGuard.exe')
+        if ($LASTEXITCODE -ne 0) { throw "Launch test failed for $Language." }
     } finally {
         if (Test-Path -LiteralPath $uninstaller -PathType Leaf) { Invoke-GuardSetup $uninstaller $quiet }
     }

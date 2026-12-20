@@ -13,9 +13,16 @@ internal static class WindowsTests
         try
         {
             if (WindowsAppsTests.RunFixture(args)) return 0;
+            if (args.Length == 2 && args[0] == "--verify-installed" && LaunchTests.Hosted)
+            {
+                Check.Group("Installed binary launch", () => LaunchTests.Run(args[1]));
+                return 0;
+            }
             Console.WriteLine("Windows {0}, CLR {1}, process {2} bit", Environment.OSVersion,
                 Environment.Version, IntPtr.Size * 8);
             WindowsAppsTests.Run();
+            if (LaunchTests.Hosted)
+                Check.Group("Real WinExe and single instance", () => LaunchTests.Run(typeof(DesktopHost).Assembly.Location));
             var app = new Application { ShutdownMode = ShutdownMode.OnExplicitShutdown };
             SynchronizationContext.SetSynchronizationContext(new DispatcherSynchronizationContext(app.Dispatcher));
             try

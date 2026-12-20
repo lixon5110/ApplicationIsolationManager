@@ -57,7 +57,7 @@ Filename: "{app}\{#GuardExe}"; Description: "{cm:LaunchProgram,{cm:GuardName}}";
 procedure RemoveOwnLoginShortcut;
 var
   ShortcutPath, Target, Arguments: String;
-  Shell, Shortcut: Variant;
+  Shell, Folder, Item, Shortcut: Variant;
   Found: TFindRec;
 begin
   { Login is opt-in inside the app. Never remove a portable copy's shortcut. }
@@ -69,9 +69,11 @@ begin
     FindClose(Found);
   end;
   try
-    Shell := CreateOleObject('WScript.Shell');
-    Shortcut := Shell.CreateShortcut(ShortcutPath);
-    Target := Shortcut.TargetPath;
+    Shell := CreateOleObject('Shell.Application');
+    Folder := Shell.NameSpace(ExtractFileDir(ShortcutPath));
+    Item := Folder.ParseName(ExtractFileName(ShortcutPath));
+    Shortcut := Item.GetLink;
+    Target := Shortcut.Path;
     Arguments := Shortcut.Arguments;
     if (CompareText(Target, ExpandConstant('{app}\{#GuardExe}')) = 0) and
        (Arguments = '--background') then
