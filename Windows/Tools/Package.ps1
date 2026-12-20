@@ -5,10 +5,13 @@ Build a portable ZIP and a per-user installer from the Release net48 build.
 .DESCRIPTION
 Needs PowerShell 7 and Inno Setup 6.7 or later. -TestInstall runs both
 installer languages on a disposable GitHub-hosted Windows runner only.
+Use -VerifyOnly with -TestInstall to check existing artifacts on a second
+architecture without building a different copy of the installer.
 #>
 [CmdletBinding()]
 param(
     [switch]$TestInstall,
+    [switch]$VerifyOnly,
     [string]$Compiler
 )
 
@@ -145,7 +148,8 @@ if (!$IsWindows) { throw 'Package.ps1 requires Windows.' }
 if ($TestInstall -and ($env:GITHUB_ACTIONS -ne 'true' -or $env:RUNNER_ENVIRONMENT -ne 'github-hosted')) {
     throw 'Install tests only run on a disposable GitHub-hosted runner.'
 }
-$iscc = Find-GuardCompiler $Compiler
+if ($VerifyOnly -and !$TestInstall) { throw 'Verification requires -TestInstall on a hosted runner.' }
+if (!$VerifyOnly) { $iscc = Find-GuardCompiler $Compiler }
 $root = Split-Path -Parent $PSScriptRoot
 $bin = Join-Path $root 'Desktop/bin/Release/net48'
 $out = Join-Path $root 'out'
@@ -175,23 +179,36 @@ try {
         Copy-Item -LiteralPath $source -Destination (Join-Path $payload $name)
     }
     Test-GuardExecutable (Join-Path $payload 'SkydiveWeChatGuard.exe') $version
-    [System.IO.Compression.ZipFile]::CreateFromDirectory(
-        $payload, $zip, [System.IO.Compression.CompressionLevel]::Optimal, $true)
+    if ($VerifyOnly) {
+        $zip = Join-Path $out 'SkydiveWeChatGuard-Windows.zip'
+        $installer = Join-Path $out 'SkydiveWeChatGuard-Windows-Setup.exe'
+    } else {
+        [System.IO.Compression.ZipFile]::CreateFromDirectory(
+            $payload, $zip, [System.IO.Compression.CompressionLevel]::Optimal, $true)
+    }
     Test-GuardArchive $zip $files
 
-    & $iscc '/Qp' "/DGuardPayload=$payload" "/DGuardVersion=$version" "/O$work" (Join-Path $PSScriptRoot 'Setup.iss')
-    if ($LASTEXITCODE -ne 0 -or !(Test-Path -LiteralPath $installer)) {
-        throw "Inno Setup compilation failed with exit code $LASTEXITCODE."
+    if (!$VerifyOnly) {
+        & $iscc '/Qp' "/DGuardPayload=$payload" "/DGuardVersion=$version" "/O$work" (Join-Path $PSScriptRoot 'Setup.iss')
+        if ($LASTEXITCODE -ne 0 -or !(Test-Path -LiteralPath $installer)) {
+            throw "Inno Setup compilation failed with exit code $LASTEXITCODE."
+        }
     }
     if ($TestInstall) {
+        $destDir = Join-Path $work 'Portable 免安装'
+        [System.IO.Compression.ZipFile]::ExtractToDirectory($zip, $destDir)
+        $tester = Join-Path $root 'Tests\bin\Guard.WindowsTests\Release\net48\Guard.WindowsTests.exe'
+        & $tester --verify-installed (Join-Path $destDir 'SkydiveWeChatGuard\SkydiveWeChatGuard.exe')
+        if ($LASTEXITCODE -ne 0) { throw 'Launch test failed for portable ZIP.' }
+        Write-Host 'Verified launch after extracting the portable ZIP.'
         Test-GuardInstall $installer $work $files 'english' 'Skydive Guard for WeChat' $false
         Test-GuardInstall $installer $work $files 'zhCN' 'Skydive 微信守护' $true
     }
     $null = New-Item -ItemType Directory -Path $out -Force
     foreach ($artifact in @($zip, $installer)) {
         $dest = Join-Path $out (Split-Path -Leaf $artifact)
-        Copy-Item -LiteralPath $artifact -Destination $dest -Force
-        Get-FileHash -Algorithm SHA256 -LiteralPath $dest
+        if (!$VerifyOnly) { Copy-Item -LiteralPath $artifact -Destination $dest -Force }
+        Write-Host "$(Split-Path -Leaf $dest) SHA256 $((Get-FileHash -Algorithm SHA256 -LiteralPath $dest).Hash)"
     }
 } finally {
     Remove-Item -LiteralPath $work -Recurse -Force

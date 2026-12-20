@@ -13,12 +13,18 @@ try {
     }
     Get-CimInstance Win32_OperatingSystem | Select-Object Caption,Version,BuildNumber,OSArchitecture
     Write-Host "OS architecture $([System.Runtime.InteropServices.RuntimeInformation]::OSArchitecture)"
-    dotnet --version
-    foreach ($project in 'Guard.CoreTests', 'Guard.WindowsTests') {
-        $path = "Windows/Tests/$project.csproj"
-        dotnet restore $path --locked-mode
-        dotnet build $path --configuration Release --no-restore
-    }
+    Push-Location Windows
+    try {
+        # Resolve Windows/global.json even if the runner also includes newer SDKs.
+        $sdk = dotnet --version
+        if ($sdk -notlike '10.0.*') { throw "Expected .NET 10 SDK, got $sdk" }
+        Write-Host ".NET SDK $sdk"
+        foreach ($project in 'Guard.CoreTests', 'Guard.WindowsTests') {
+            $path = "Tests/$project.csproj"
+            dotnet restore $path --locked-mode
+            dotnet build $path --configuration Release --no-restore
+        }
+    } finally { Pop-Location }
     & ./Windows/Tests/bin/Guard.CoreTests/Release/net48/Guard.CoreTests.exe
     if ($Hosted) {
         # Only the test renderer sees this font. No system installation, no app dependency.
