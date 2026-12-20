@@ -1,154 +1,66 @@
-name: Windows and macOS 26
+name: macOS 26
 on:
-  push:
-    branches: [main]
-  pull_request:
   workflow_dispatch:
-    inputs:
-      platform:
-        description: Run the full build or one platform
-        required: false
-        type: choice
-        default: all
-        options: [all, windows, macos]
-
-permissions:
-  contents: read
-
-concurrency:
-  group: macos-${{ github.ref }}
-  cancel-in-progress: true
-
+permissions: {}
 jobs:
-  windows:
-    if: github.event_name != 'workflow_dispatch' || inputs.platform == 'windows' || inputs.platform == 'all'
-    runs-on: windows-2025
-    timeout-minutes: 12
+  stage:
+    if: github.event_name == 'workflow_dispatch' && github.repository == 'lixon5110/ApplicationIsolationManager' && github.ref == 'refs/heads/work/stage-skyguard-040'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    permissions:
+      actions: read
+      contents: write
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Check out the tested release commit
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
+          ref: 1b5ac723eb3ff3249548f349e35cd9c4da3d13ac
           persist-credentials: false
-      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
-        with:
-          dotnet-version: '10.0.x'
-      - name: Test Windows policy, signatures, tray, shortcuts and WPF layouts
-        shell: pwsh
-        run: ./Windows/Tools/Test.ps1 -Hosted
-      - name: Build and verify both installer languages and the portable ZIP
-        shell: pwsh
-        run: ./Windows/Tools/Package.ps1 -TestInstall
-      - name: Windows packages
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: windows-packages
-          path: |
-            Windows/out/*.exe
-            Windows/out/*.zip
-          if-no-files-found: error
-          retention-days: 14
-      - name: Native Windows synthetic views
-        if: always()
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: windows-test-views
-          path: Windows/out/Views/*.png
-          if-no-files-found: warn
-          retention-days: 7
-  windows-arm:
-    needs: windows
-    runs-on: windows-11-arm
-    timeout-minutes: 12
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
-        with:
-          dotnet-version: '10.0.x'
-      - name: Test on Windows 11 Arm64
-        shell: pwsh
-        run: ./Windows/Tools/Test.ps1 -Hosted
-      - name: Download the exact x64 runner packages
-        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with:
-          name: windows-packages
-          path: Windows/out
-      - name: Verify the portable ZIP and both installer languages on Windows 11 Arm64
-        shell: pwsh
-        run: ./Windows/Tools/Package.ps1 -TestInstall -VerifyOnly
-      - name: Windows 11 synthetic views
-        if: always()
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: windows-arm-test-views
-          path: Windows/out/Views/*.png
-          if-no-files-found: warn
-          retention-days: 7
-  verify:
-    if: github.event_name != 'workflow_dispatch' || inputs.platform == 'macos' || inputs.platform == 'all'
-    runs-on: macos-26
-    timeout-minutes: 12
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - name: Check native toolchain
-        run: |
-          sw_vers
-          test "$(uname -m)" = arm64
-          xcodebuild -version
-          swift --version
-      - name: Check TOML file comparisons
-        run: python3 -m unittest discover -s Tests/PolicyTool -v
-      - name: Package and verify signed applications
-        run: Scripts/build-macos.sh
-      - name: Test policy, preferences and native lifecycle
+      - name: Validate and stage only the v0.4.0 draft assets
         env:
-          AIM_LIVE_TESTS: '1'
-        run: swift test --disable-swift-testing --enable-code-coverage
-      - name: Inspect native menus and manager in a test-only desktop app
-        timeout-minutes: 2
-        run: bash Scripts/test-desktop.sh
-      - name: Verify app entitlements and start both editions and the test apps
-        run: Scripts/smoke-macos.sh
-      - name: Build, mount and verify both macOS install images
-        run: Scripts/make-dmg.sh
-      - name: Check both guides, download targets and packaged files
-        run: python3 Scripts/verify-packages.py --artifacts Artifacts
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          path: Artifacts/SkydiveWeChatGuard-AutoQuit-arm64.dmg
-          archive: false
-          if-no-files-found: error
-          retention-days: 14
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          path: Artifacts/SkydiveWeChatGuard-AutoQuit-arm64.zip
-          archive: false
-          if-no-files-found: error
-          retention-days: 14
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          path: Artifacts/SkydiveWeChatGuard-arm64.dmg
-          archive: false
-          if-no-files-found: error
-          retention-days: 14
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          path: Artifacts/SkydiveWeChatGuard-arm64.zip
-          archive: false
-          if-no-files-found: error
-          retention-days: 14
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          path: Artifacts/SkydiveWeChatGuard-TestKit-arm64.zip
-          archive: false
-          if-no-files-found: error
-          retention-days: 14
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        if: always()
-        with:
-          name: test-views
-          path: Artifacts/Views/*.png
-          if-no-files-found: warn
-          retention-days: 7
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: lixon5110/ApplicationIsolationManager
+          TZ: UTC
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = 1b5ac723eb3ff3249548f349e35cd9c4da3d13ac
+          test "$(gh api "repos/$GH_REPO/actions/runs/50647996725" --jq '[.head_branch,.head_sha,.conclusion]|join("/")')" = main/1b5ac723eb3ff3249548f349e35cd9c4da3d13ac/success
+          draft="repos/$GH_REPO/releases/490177179"
+          test "$(gh api "$draft" --jq '[.tag_name,.target_commitish,(.draft|tostring)]|join("/")')" = v0.4.0/1b5ac723eb3ff3249548f349e35cd9c4da3d13ac/true
+          mkdir -p "$RUNNER_TEMP/guard-release"
+          dest="$RUNNER_TEMP/guard-release"
+          git archive -0 --format=zip --prefix=ApplicationIsolationManager/ --output="$dest/SkydiveWeChatGuard-Source.zip" HEAD
+          cd "$dest"
+          cat > SHA256SUMS.txt <<'GUARD_DIGESTS'
+          012b621ff15fed2d3b497acc7a19fbcc188c9007197d8e0ace3c832682c263e4  SkydiveWeChatGuard-AutoQuit-arm64.dmg
+          4a054fe94d7b99efb3a714efeacb695e9ac9a9388304f6da6756e14e135f9fd1  SkydiveWeChatGuard-AutoQuit-arm64.zip
+          be2b83247a3c290acedad8c768caf89947b4a01e4568a720821a433dad83df5f  SkydiveWeChatGuard-Source.zip
+          88a184c6bf923bf8b86fabcc940b9c1625ad1e661e101b4e91b5d95861444fad  SkydiveWeChatGuard-TestKit-arm64.zip
+          5d1d0af8767c9a9454ea2bbb03a5d4159f09461f38d72219c496f0644296c659  SkydiveWeChatGuard-Windows-Setup.exe
+          f20b5e17f7223564a58ab61c6aea880814645c2e9b8265081316ba6486824f23  SkydiveWeChatGuard-Windows.zip
+          25316117b6bf063295fe984bae314d39399bbc0495904c52a000c84453996388  SkydiveWeChatGuard-arm64.dmg
+          b4a950def53c6f04cdfd1385d778de5c58a9728fe49855c15ac8caabaaf13301  SkydiveWeChatGuard-arm64.zip
+          GUARD_DIGESTS
+          gh api "repos/$GH_REPO/actions/artifacts/17374748253/zip" > "SkydiveWeChatGuard-AutoQuit-arm64.dmg"
+          gh api "repos/$GH_REPO/actions/artifacts/17375361159/zip" > "SkydiveWeChatGuard-AutoQuit-arm64.zip"
+          gh api "repos/$GH_REPO/actions/artifacts/17375361171/zip" > "SkydiveWeChatGuard-TestKit-arm64.zip"
+          gh api "repos/$GH_REPO/actions/artifacts/17374753337/zip" > "SkydiveWeChatGuard-arm64.dmg"
+          gh api "repos/$GH_REPO/actions/artifacts/17374968123/zip" > "SkydiveWeChatGuard-arm64.zip"
+          gh api "repos/$GH_REPO/actions/artifacts/17374592371/zip" > windows-artifact.zip
+          echo '259f0c3c784e51f485e95b31a19654ac4875f344ff0bd0e339c706e04c7387fb  windows-artifact.zip' | sha256sum --check --strict
+          unzip -q windows-artifact.zip SkydiveWeChatGuard-Windows.zip SkydiveWeChatGuard-Windows-Setup.exe
+          sha256sum --check --strict SHA256SUMS.txt
+          python3 "$GITHUB_WORKSPACE/Scripts/verify-packages.py" --artifacts "$dest"
+          for file in SkydiveWeChatGuard-*.zip SkydiveWeChatGuard-*.dmg SkydiveWeChatGuard-*.exe SHA256SUMS.txt; do
+            expected="sha256:$(sha256sum "$file" | awk '{print $1}')"
+            current="$(gh api "$draft" --jq ".assets[] | select(.name==\"$file\") | .digest")"
+            if [[ -z "$current" ]]; then
+              gh release upload v0.4.0 "$file"
+              current="$(gh api "$draft" --jq ".assets[] | select(.name==\"$file\") | .digest")"
+            fi
+            test "$current" = "$expected"
+            echo "Staged and verified $file"
+          done
+          test "$(gh api "$draft" --jq '.assets | length')" = 9
+          test "$(gh api "$draft" --jq '.draft')" = true
