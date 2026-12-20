@@ -1,12 +1,12 @@
 # Windows 0.4.0 · 验证记录与实现说明
 
-[下载与安装](../README.md#windows) · [中文使用说明](https://github.com/lixon5110/ApplicationIsolationManager/blob/v0.4.0/Windows/README.md) · [手动验收 W1–W5](https://github.com/lixon5110/ApplicationIsolationManager/blob/v0.4.0/Windows/BOUNDARIES.md#真机验收) · [English](#english)
+[下载与安装](../README.md#windows) · [中文使用说明](https://github.com/lixon5110/ApplicationIsolationManager/blob/main/Windows/README.md) · [手动验收 W1–W5](https://github.com/lixon5110/ApplicationIsolationManager/blob/v0.4.0/Windows/BOUNDARIES.md#真机验收) · [English](#english)
 
 **x64 和 Arm64 上的构建、安装、启动、交互和卸载检查均通过。** 测试使用守护工具本身、自建窗口和模拟数据，未登录真实微信或运行真实 Skydive。结果无法证明控制端不会读屏、获取 UI 元素或发送输入。请勿用私人聊天做实验。
 
 ## 运行环境与范围
 
-2026-12-20，[GitHub Actions 运行 50646880965][run] 在两台 Windows 托管机器上测试了提交 [`e2d4801`][commit]。两台机器均用 .NET SDK 10.0.405 和锁定的 NuGet 依赖编译 Release 版，构建均为零警告、零错误。WPF 应用面向 .NET Framework 4.8，使用 AnyCPU，关闭了 Prefer32Bit。
+2026-12-20，[GitHub Actions 运行 50647996725][run] 在两台 Windows 托管机器上测试了提交 [`1b5ac72`][commit]。两台机器均用 .NET SDK 10.0.405 和锁定的 NuGet 依赖编译 Release 版，构建均为零警告、零错误。WPF 应用面向 .NET Framework 4.8，使用 AnyCPU，关闭了 Prefer32Bit。
 
 | 系统 | 应用实际运行架构 | 安装包与免安装 ZIP |
 |---|---|---|
@@ -55,9 +55,9 @@
 
 ## English
 
-[Windows user guide](https://github.com/lixon5110/ApplicationIsolationManager/blob/v0.4.0/Windows/README.en.md) · [Manual checks W1–W5](https://github.com/lixon5110/ApplicationIsolationManager/blob/v0.4.0/Windows/BOUNDARIES.md#manual-checks-on-a-test-pc) · [Release files and checksums][release]
+[Windows user guide](https://github.com/lixon5110/ApplicationIsolationManager/blob/main/Windows/README.en.md) · [Manual checks W1–W5](https://github.com/lixon5110/ApplicationIsolationManager/blob/v0.4.0/Windows/BOUNDARIES.md#manual-checks-on-a-test-pc) · [Release files and checksums][release]
 
-**Both Windows jobs passed.** On December 20, 2026, [GitHub Actions run 50646880965][run] tested [`e2d4801`][commit] on Windows Server 2025 Datacenter build 26100 x64 and Windows 11 Enterprise build 26200 Arm64. Both used .NET SDK 10.0.405, locked dependencies and a Release build of the AnyCPU WPF app targeting .NET Framework 4.8. Neither build produced warnings or errors.
+**Both Windows jobs passed.** On December 20, 2026, [GitHub Actions run 50647996725][run] tested [`1b5ac72`][commit] on Windows Server 2025 Datacenter build 26100 x64 and Windows 11 Enterprise build 26200 Arm64. Both used .NET SDK 10.0.405, locked dependencies and a Release build of the AnyCPU WPF app targeting .NET Framework 4.8. Neither build produced warnings or errors.
 
 Each machine passed **203 core assertions**, **543 Windows and WPF assertions**, and **21 additional launch assertions** across the extracted ZIP and the English and Chinese installations. The x64 job built the ZIP and per-user installer. The Arm64 job downloaded those exact files and checked the payload against its own build. SHA-256 values matched on both machines. `IsWow64Process2` showed the app running natively on each architecture. The installer itself may run under Windows compatibility support.
 
@@ -74,7 +74,7 @@ Each machine passed **203 core assertions**, **543 Windows and WPF assertions**,
 
 Windows 10, Windows 11 x64 client systems, mixed-DPI displays, physical lock and sleep transitions, system high contrast and screen readers still need hands-on checks. The interactive wizard, in-place or cross-language upgrades and setup or removal while the app is running remain untested. The installer and executable have no publisher signature.
 
-[run]: https://github.com/lixon5110/ApplicationIsolationManager/actions/runs/50646880965
-[commit]: https://github.com/lixon5110/ApplicationIsolationManager/commit/e2d4801c0c313fb8e56a880e0f762a2b5efb6341
+[run]: https://github.com/lixon5110/ApplicationIsolationManager/actions/runs/50647996725
+[commit]: https://github.com/lixon5110/ApplicationIsolationManager/commit/1b5ac723eb3ff3249548f349e35cd9c4da3d13ac
 [release]: https://github.com/lixon5110/ApplicationIsolationManager/releases/tag/v0.4.0
 [schema]: https://learn.chatgpt.com/docs/config-schema.json

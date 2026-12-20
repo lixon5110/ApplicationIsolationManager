@@ -1,10 +1,12 @@
 # Skydive 微信守护 0.4.0 · macOS 验证记录
 
+[English](#english) · [发行文件](https://github.com/lixon5110/ApplicationIsolationManager/releases/tag/v0.4.0)
+
 **测试使用合成应用、临时配置和独立偏好。没有登录真实微信或运行真实 Skydive。** 本记录无法证明微信与 Skydive 兼容、互不可见，或读屏、辅助功能、键鼠输入已经被阻断。
 
 ## 可复现的记录
 
-- [macOS 26 构建与测试](https://github.com/lixon5110/ApplicationIsolationManager/actions/runs/50646880965) · [对应代码](https://github.com/lixon5110/ApplicationIsolationManager/commit/e2d4801c0c313fb8e56a880e0f762a2b5efb6341) · [主分支各次运行](https://github.com/lixon5110/ApplicationIsolationManager/actions/workflows/macos.yml?query=branch%3Amain)
+- [macOS 26 构建与测试](https://github.com/lixon5110/ApplicationIsolationManager/actions/runs/50647996725) · [对应代码](https://github.com/lixon5110/ApplicationIsolationManager/commit/1b5ac723eb3ff3249548f349e35cd9c4da3d13ac) · [主分支各次运行](https://github.com/lixon5110/ApplicationIsolationManager/actions/workflows/macos.yml?query=branch%3Amain)
 - 2026-12-20，GitHub 托管 Apple Silicon Mac，macOS 26.7.3（25G342），Xcode 26.6，Apple Swift 6.3.3。通过 139 项 Swift 测试和 14 项 Python 测试。安装包检查另行执行。
 - Linux x86_64，Swift 6.1.3，以 Debug 和 Release 复测其中 65 项跨平台用例，全部通过。发布前补充 PID 复用、稀疏时间及大小写回归断言。LLVM 在 Debug 中记录 `Sources/IsolationCore` 七个文件的 821 个可执行行，执行 815 行，行覆盖率 99.27%。不含 AppKit、SwiftUI、签名驱动或第三方依赖。
 - 两个 Examples 文件经 Draft 7 校验器对照 [OpenAI 配置 schema](https://learn.chatgpt.com/docs/config-schema.json) 检查，均通过。分别把一条决定换成无效值后都被拒绝。这只确认配置的格式。
@@ -45,16 +47,14 @@
 
 [打开微信前检查](Images/preflight.png) · [英文检查页](Images/preflight-en.png) · [仅宿主提醒](Images/host.png) · [Windows 双架构记录](Windows-Results.md)
 
-## English
-
-The [macOS 26.7.3 run](https://github.com/lixon5110/ApplicationIsolationManager/actions/runs/50646880965) passed 139 Swift tests and 14 Python tests on Apple Silicon. It exercised both menu bar editions, the no-Dock policy, a simultaneous second launch, a nonactivating reminder, a bilingual preflight sheet, policy parsing, and both mounted disk images. A test host requested normal termination only of its own fixture. The release driver rejects that test identity. The asynchronous tests used simulated signatures, process changes, stale preferences and cancellation. No real WeChat or Skydive session, account, screen contents or input stream was used.
-
 ## 尚待验证
 
 - 真实微信的登录、更新、共存兼容性，Skydive 是否有可独立识别的签名应用，绑定的证书归属、真实退出与重启，以及授权和共享的结束状态，都需要在对应版本中实测。按[验收矩阵](Validation.md)分开验证 Computer Use、Skydive 文字和语音、屏幕、AX 和键鼠路径。
 - 托管 Mac 启用了降低透明度和减少动态效果，测试宿主未获得前台键盘焦点。自定义玻璃分支和实色回退均已渲染。普通透明度下的折射与动态效果、实际键盘和旁白操作、多屏、睡眠及注销重登后的登录项尚待真机观察。
 - 构建使用临时签名，没有 Developer ID 或 Apple 公证。签名检查通过也可能被 Gatekeeper 阻止。请保留系统安全设置。
 
-## English summary
+## English
 
-On an Apple Silicon Mac with macOS 26.7.3, 80 Swift tests and 10 Python tests passed. The suite checked the menu bar, a nonactivating reminder, preferences, both installers, and a normal quit of a test app started by the suite. The production binding rejects that test app. Simulations covered failure, timeout and relaunch behavior. Real WeChat and Skydive were not tested. There is no evidence of enforced screen, accessibility or input isolation. Both builds use ad hoc signatures and lack Apple notarization. See the [English setup and validation guide](../README.en.md).
+The [macOS 26.7.3 run](https://github.com/lixon5110/ApplicationIsolationManager/actions/runs/50647996725) passed 139 Swift tests and 14 Python tests on Apple Silicon. It exercised both menu bar editions, the no-Dock policy, a simultaneous second launch, a nonactivating reminder, a bilingual preflight sheet, policy parsing, and both mounted disk images. A test host requested normal termination only of its own fixture. The release driver rejects that test identity. The asynchronous tests used simulated signatures, process changes, stale preferences and cancellation. No real WeChat or Skydive session, account, screen contents or input stream was used.
+
+The hosted Mac used Reduce Transparency and Reduce Motion. Live transitions, keyboard and VoiceOver behavior, multiple displays, physical sleep and sign-in still need hands-on checks. No test establishes screen, accessibility or input isolation. Both builds have ad hoc signatures and lack Apple notarization. See the [English setup and validation guide](../README.en.md#test-without-real-chats).

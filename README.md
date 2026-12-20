@@ -1,6 +1,6 @@
 # Skydive 微信守护 · Skydive Guard for WeChat
 
-[English](README.en.md)　·　[下载与常见问题](https://skydive-wechat-guard.wlx5110.chatgpt.site/)　·　[Windows 使用说明](https://github.com/lixon5110/ApplicationIsolationManager/blob/v0.4.0/Windows/README.md)　·　[macOS 使用说明](#macos)　·　[全部版本](https://github.com/lixon5110/ApplicationIsolationManager/releases)
+[English](README.en.md)　·　[下载与常见问题](https://skydive-wechat-guard.wlx5110.chatgpt.site/)　·　[Windows 使用说明](https://github.com/lixon5110/ApplicationIsolationManager/blob/main/Windows/README.md)　·　[macOS 使用说明](#macos)　·　[全部版本](https://github.com/lixon5110/ApplicationIsolationManager/releases)
 
 微信和独立的 Skydive 同时运行时，工具会弹出 **“Skydive，请勿操作微信”**。可以只看状态、接收提醒，或授权工具请求 Skydive 正常退出。还可以为微信生成 Computer Use 拒绝规则，核对自己选择的配置文件。
 
@@ -21,7 +21,7 @@
 
 1. **先停操作，再打开私聊。** 点 Stop 或在 1 秒内连按两次 Esc。Windows 请在 Skydive 输入框外操作。Mac 点波形结束语音，Windows 点 Stop 停止监听，再确认共享已经结束。单纯移动鼠标可能只会暂时接管。[Skydive 官方操作说明](https://learn.chatgpt.com/docs/features/skydive#interrupt-and-steer)
 2. 在 **ChatGPT → 设置 → Computer Use** 的 **Always-allowed apps** 中移除微信，拒绝新的微信授权请求。Mac 还需检查 **Locked use**，锁屏不能证明控制已停止。其他应用的审批可以保留。[Computer Use 授权说明](https://learn.chatgpt.com/docs/computer-use#permissions-and-approvals)
-3. 在支持该规则的客户端中，为本机核实过的微信标识设置 `deny`，保留其他应用原有的审批路径。先在合成窗口上测试。文件核对一致不能证明 Skydive 的语音、视频和其他所有访问路径都执行了规则。
+3. 在支持该规则的客户端中，为本机核实过的微信标识设置 `deny`，保留其他应用原有的审批路径。Mac 用[测试包中的两个窗口](Docs/Validation.md)，Windows 用[两个无敏感数据的测试应用（W5）](https://github.com/lixon5110/ApplicationIsolationManager/blob/v0.4.0/Windows/BOUNDARIES.md#真机验收)先做对照。文件核对一致不能证明 Skydive 的语音、视频和其他所有访问路径都执行了规则。
 
 守护工具不会读取聊天记录或修改微信。它无法判断账号为何退出登录，也不能保证微信永不掉线或让运行中的程序不可见。
 
@@ -32,9 +32,11 @@
 3. 在 **守护 → 同时运行时 → 自动退出 Skydive** 中，先选择已签名的微信主程序，再选择有独立主窗口的 Skydive，核对两者发布者后确认。请求可能中断任务。看到“退出需检查”时，仍须确认控制、语音和共享已结束。
 4. 只想拒绝微信时，在 **访问规则** 中选择已签名的桌面程序，或输入商店版注册的 AUMID，选择“拒绝访问”并保持严格模式关闭。先备份，再自行合并到客户端实际使用的 `config.toml`。核对结果只反映所选文件。
 
+**Windows 版如何解除绑定？** 在“守护”中切回“弹窗提醒”，确认“关闭并解除绑定”。安装版和免安装版共用偏好，移除应用或删除访问规则不会撤销自动退出授权。若提示保存失败，撤销只在本次运行有效。先停用 Skydive，再重新启动守护工具，检查并保存设置。
+
 **如果托盘显示“仅宿主”**，选择“弹窗提醒”，在偏好设置开启“微信与 ChatGPT 或 Codex 同时运行时也提醒”。内置 Skydive 状态无法确认，这项提示可能误报。工具不会关闭宿主。
 
-**Windows 安装包和应用尚未使用发行者证书签名。** SmartScreen 可能提示未知发布者。请保留系统保护，核对校验值，或按[Windows 中文指引](https://github.com/lixon5110/ApplicationIsolationManager/blob/v0.4.0/Windows/README.md)自行编译。
+**Windows 安装包和应用尚未使用发行者证书签名。** SmartScreen 可能提示未知发布者。请保留系统保护，核对校验值，或按[Windows 中文指引](https://github.com/lixon5110/ApplicationIsolationManager/blob/main/Windows/README.md)自行编译。
 
 ![Windows 共存提醒，使用模拟应用数据](Docs/Images/windows-reminder.png)
 
@@ -170,7 +172,8 @@ shasum -a 256 ~/Downloads/SkydiveWeChatGuard-arm64.dmg
 - 两版均不上传信息。自动退出绑定仅在该版的本机偏好中保存两端的应用标识、可执行文件名、签名团队 ID 和安装路径，不进入规则备份或事件日志。自动退出版另有一个空的本地锁文件，用于避免多个副本重复发出退出请求。
 - 只读核对后最多 10 分钟监听该文件的变更通知。不会自动重读、改写文件或保存路径。规则和偏好留在本机，记录最多 100 条，只含时间与事件，退出清空。
 - 规则备份包含 Bundle ID、类别和严格模式，不含配置原文、日志、自启或声音设置。请妥善保管。手动导出的记录和备份需要自行删除。
-- 更新前先退出旧版，把新应用放回原位置。卸载前关闭自启，退出并移除应用。如需撤回手动合并的规则，请恢复自己的配置备份并重启客户端。
+- **卸载或换用标准版前**，请在自动退出版选择“通用 → 同时运行时 → 弹窗提醒”或“仅查看”来解除绑定。移除应用后，偏好设置可能保留。若绑定仍在，重新安装并启动自动退出版时，一旦两端同时运行并通过核验，它可能立即请求 Skydive 退出。
+- 卸载时关闭登录自启，退出并移除应用。更新时先退出旧版，再把新应用放回原位置。如需撤回手动合并的规则，请恢复自己的配置备份并重启客户端。
 
 ### 从源码构建
 

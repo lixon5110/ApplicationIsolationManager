@@ -17,7 +17,9 @@ When WeChat and a standalone Skydive process run together, a reminder appears on
 4. Close the main window to leave the guard in the system tray. Click the icon to see status. Right-click for settings, mute and quit. If the icon is hidden, expand the tray or launch the app again to reopen the same window.
 5. Under **Settings**, choose a language and configure sign-in, sound and name masking. **Open at sign-in** starts in the tray. Ctrl+1 to Ctrl+4 switch pages. Esc hides the main window.
 
-**The installed and portable editions share your Windows user settings.** Uninstalling the guard or deleting the portable folder leaves existing bindings in place. After you reinstall or switch editions, the guard may immediately request that Skydive quit if both bound apps are running and pass verification. To revoke this permission before removing or switching editions, select **Guard → Show reminder** and confirm **Remove binding**.
+**The installed and portable editions share your Windows user settings.** Uninstalling the guard or deleting the portable folder leaves existing bindings in place. After you reinstall or switch editions, the guard may immediately request that Skydive quit if both bound apps are running and pass verification. To revoke this permission before removing or switching editions, select **Guard → Show reminder** and confirm **Remove binding**. Deleting a policy rule leaves this permission in place.
+
+**If saving fails, the change lasts only for this session.** The old permission can return on the next launch. Stop Skydive and check file permissions before restarting Guard, then check and save the setting again.
 
 **If the tray says “Host only”**, select **Show reminder**, then turn on **Settings → Include ChatGPT and Codex in reminders**. With WeChat and either host running, look for “Check Skydive status”. Select **Settings** on that reminder to return to the switch. This optional hint is off by default. It asks you to check manually and may appear even if Skydive is inactive. It never starts the overlap timer, sends instructions, closes a host or authorizes a quit. Detecting a standalone controller can still trigger a separate reminder.
 
@@ -84,4 +86,4 @@ pwsh -NoProfile -File Windows/Tools/Test.ps1
 pwsh -NoProfile -File Windows/Tools/Package.ps1
 ```
 
-The executable is under `Windows\Desktop\bin\Release\net48` and packages appear under `Windows\out`. Verify WeChat sign-in, the actual controller identity, publisher matches and the end of sharing with the installed client versions. See [platform limits](BOUNDARIES.md#english) and [test results](https://github.com/lixon5110/ApplicationIsolationManager/blob/v0.4.0/Docs/Windows-Results.md).
+The executable is under `Windows\Desktop\bin\Release\net48` and packages appear under `Windows\out`. Verify WeChat sign-in, the actual controller identity, publisher matches and the end of sharing with the installed client versions. See [platform limits](BOUNDARIES.md#english) and [test results](https://github.com/lixon5110/ApplicationIsolationManager/blob/main/Docs/Windows-Results.md).

@@ -1,6 +1,6 @@
 # Skydive Guard for WeChat · macOS and Windows
 
-[简体中文](README.md)　·　[Downloads and FAQ](https://skydive-wechat-guard.wlx5110.chatgpt.site/en/)　·　[Windows guide](https://github.com/lixon5110/ApplicationIsolationManager/blob/v0.4.0/Windows/README.en.md)　·　[macOS guide](#macos)　·　[All releases](https://github.com/lixon5110/ApplicationIsolationManager/releases)
+[简体中文](README.md)　·　[Downloads and FAQ](https://skydive-wechat-guard.wlx5110.chatgpt.site/en/)　·　[Windows guide](https://github.com/lixon5110/ApplicationIsolationManager/blob/main/Windows/README.en.md)　·　[macOS guide](#macos)　·　[All releases](https://github.com/lixon5110/ApplicationIsolationManager/releases)
 
 Get a local **“Skydive, don’t control WeChat”** reminder when WeChat and a standalone Skydive app run together. Monitor status, keep reminders on, or authorize a normal quit request. You can also build a Computer Use deny rule for WeChat and compare it with a configuration file you choose.
 
@@ -21,7 +21,7 @@ This independent project has no affiliation with OpenAI, Tencent or Microsoft. S
 
 1. **Stop the current action before opening a private chat.** Click Stop or press Esc twice within one second. On Windows, press Esc outside Skydive’s input box. End listening with the waveform on Mac or Stop on Windows, then verify sharing has ended. Mouse movement alone may only pause control. [Skydive controls](https://learn.chatgpt.com/docs/features/skydive#interrupt-and-steer)
 2. In **ChatGPT → Settings → Computer Use**, remove WeChat from **Always-allowed apps**, decline new requests for WeChat and review **Locked use** on Mac. Keep unrelated approvals intact. [Computer Use permissions](https://learn.chatgpt.com/docs/computer-use#permissions-and-approvals)
-3. Use a verified WeChat identifier and an explicit `deny` in clients that support it. Leave strict mode off to retain normal access to other apps. Test with the included mock windows first. A matching file cannot prove that Skydive voice, video and every other access path follow those rules.
+3. Use a verified WeChat identifier and an explicit `deny` in clients that support it. Leave strict mode off to retain normal access to other apps. First test with the [two windows in the Mac test kit](#test-without-real-chats) or [two harmless apps on Windows (W5)](https://github.com/lixon5110/ApplicationIsolationManager/blob/v0.4.0/Windows/BOUNDARIES.md#manual-checks-on-a-test-pc). A matching file cannot prove that Skydive voice, video and every other access path follow those rules.
 
 Guard never inspects messages or modifies WeChat. It cannot establish why an account signed out, guarantee a session will stay signed in or conceal running software.
 
@@ -32,9 +32,11 @@ Guard never inspects messages or modifies WeChat. It cannot establish why an acc
 3. Under **Guard → On overlap → Auto-quit Skydive**, select the signed WeChat executable and then a signed standalone Skydive app with its own main window. Check both publishers before confirming. A quit request can interrupt work. If you see **Check quit status**, verify that control, voice and sharing have ended.
 4. To deny just WeChat, go to **Access rules**. Choose a signed desktop executable or enter the Store edition’s registered AUMID, select **Deny**, and leave strict mode off. Back up and manually merge the snippet into the client’s active `config.toml`. A file check only describes the file you selected.
 
+**To remove a Windows binding**, select **Guard → Show reminder** and confirm **Remove binding**. The installed and portable apps share settings. Removing the app or a policy rule leaves the quit permission in place. If saving fails, the change lasts only for this session. Stop Skydive before restarting Guard, then check and save the setting again.
+
 **If the tray says “Host only”**, use **Show reminder** and enable **Settings → Include ChatGPT and Codex in reminders**. This optional alert may appear even when embedded Skydive is inactive. The guard never closes a host.
 
-**The Windows installer and app have no publisher signature.** SmartScreen may warn about an unknown publisher. Leave protections enabled. Check the hashes or [build from source](https://github.com/lixon5110/ApplicationIsolationManager/blob/v0.4.0/Windows/README.en.md).
+**The Windows installer and app have no publisher signature.** SmartScreen may warn about an unknown publisher. Leave protections enabled. Check the hashes or [build from source](https://github.com/lixon5110/ApplicationIsolationManager/blob/main/Windows/README.en.md).
 
 ![Windows reminder with synthetic app data](Docs/Images/windows-reminder-en.png)
 
@@ -165,7 +167,8 @@ Use the **test kit** in a disposable, non-sensitive session. Open `AIM Target.ap
 - Neither edition uploads data. The optional binding stores both bundle IDs, executable names, signing Team IDs and installation paths in local preferences only. Backups and event logs exclude the binding. Auto Quit uses an empty local lock file to keep a second copy from also issuing requests.
 - The check reads the selected file once and listens for change notifications for up to 10 minutes. It never rewrites or automatically rereads the file, and keeps no saved path. Local preferences persist. The 100-entry event log contains timestamps and event types and clears on quit.
 - A backup includes bundle IDs, roles and strict mode. It excludes the selected file, events, login and sound preferences. Keep exports private and remove them separately.
-- To upgrade, quit the old copy and replace it in Applications. To uninstall, disable Open at login, quit and remove the app. To revert manually merged rules, restore your own configuration backup and restart the client.
+- **Before uninstalling Auto Quit or switching to the sandboxed edition**, open **General → On overlap** in Auto Quit and choose **Show reminder** or **Monitor only** to remove the binding. macOS can retain preferences after you remove the app. With a saved binding, a reinstalled copy of Auto Quit may immediately ask Skydive to quit when both apps are open and pass verification.
+- To uninstall, disable Open at login, quit and remove the app. To upgrade, quit the old copy and replace it in Applications. To revert manually merged rules, restore your own configuration backup and restart the client.
 
 ### Build from source
 
@@ -187,4 +190,4 @@ python3 Scripts/verify_policy.py Examples/wechat.toml
 python3 Scripts/verify_policy.py Examples/wechat.toml --config "${CODEX_HOME:-$HOME/.codex}/config.toml"
 ```
 
-[OpenAI Computer Use](https://learn.chatgpt.com/docs/computer-use) · [Skydive](https://learn.chatgpt.com/docs/features/skydive) · [Test results](Docs/Results.md) · [Technical analysis in Chinese](Docs/Feasibility.md) · [Validation matrix in Chinese](Docs/Validation.md)
+[OpenAI Computer Use](https://learn.chatgpt.com/docs/computer-use) · [Skydive](https://learn.chatgpt.com/docs/features/skydive) · [Test results](Docs/Results.md#english) · [Technical analysis in Chinese](Docs/Feasibility.md) · [Validation matrix in Chinese](Docs/Validation.md)
