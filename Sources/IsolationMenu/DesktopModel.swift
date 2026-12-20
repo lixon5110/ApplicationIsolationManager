@@ -341,13 +341,13 @@ extension DesktopModel {
             journal.append(.invalidBundle, at: now())
             return nil
         }
+        confirmedIDs.insert(id)
         return id
     }
 
     func compareInstalledApp(with rule: Rule) {
         notice = nil
         guard let identifier = chooseApp() else { return }
-        confirmedIDs.insert(identifier)
         if identifier != rule.id {
             draft = RuleDraft(original: rule, candidate: identifier)
         } else {

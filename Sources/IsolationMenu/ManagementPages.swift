@@ -29,12 +29,14 @@ struct ExportView: View {
                         Button("另存为…") { model.exportPolicy() }
                     }.padding(.horizontal, 16).frame(minHeight: 44)
                     Divider()
-                    ScrollView([.horizontal, .vertical]) {
+                    ScrollView {
                         Text(verbatim: text)
-                            .font(.system(.body, design: .monospaced))
-                            .lineSpacing(5)
+                            .font(.system(.callout, design: .monospaced))
+                            .lineSpacing(4)
+                            .fixedSize(horizontal: false, vertical: true)
+                            .frame(maxWidth: .infinity, alignment: .leading)
                             .textSelection(.enabled)
-                            .padding(16)
+                            .padding(.horizontal, 16).padding(.vertical, 8)
                     }
                     .defaultScrollAnchor(.topLeading)
                     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
@@ -45,7 +47,7 @@ struct ExportView: View {
                         HStack(spacing: 8) {
                             Text(model.reviewLabel).font(.headline)
                             if let time = model.review?.time {
-                                Text(time, format: .dateTime.month().day().hour().minute().second())
+                                Text(time, format: .dateTime.month().day().hour().minute())
                                     .font(.callout).foregroundStyle(.secondary)
                             }
                         }

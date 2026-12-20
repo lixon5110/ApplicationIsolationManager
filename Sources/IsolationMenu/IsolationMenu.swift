@@ -55,6 +55,7 @@ final class MenuController: NSObject {
     private(set) var managerWindow: NSWindow?
     private(set) var pageToolbar: PageToolbar?
     private var subscription: AnyCancellable?
+    private var displayedItem: (state: MenuStatus, text: Bool)?
 
     init(model: DesktopModel) {
         self.model = model
@@ -90,6 +91,8 @@ final class MenuController: NSObject {
     func updateItem() {
         guard let button = item.button else { return }
         let state = model.status
+        if displayedItem?.state == state, displayedItem?.text == model.showStatusText { return }
+        displayedItem = (state, model.showStatusText)
         let description = "应用隔离助手，" + state.headline + "。仅监测，无法强制隔离。"
         let icon = NSImage(systemSymbolName: state.symbol, accessibilityDescription: nil)
         icon?.isTemplate = true

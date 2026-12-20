@@ -105,10 +105,10 @@ extension DesktopModel {
             return .init(tone: .watching, short: "宿主", headline: "发现宿主应用",
                          detail: "宿主正在运行，无法确认控制端是否在操作。")
         case .agentOnly:
-            return .init(tone: .watching, short: "控制端", headline: "检测到控制端",
+            return .init(tone: .watching, short: "控制端", headline: "发现控制端候选",
                          detail: "当前未发现目标应用。后台助手可能不可见。")
         default:
-            return .init(tone: .quiet, short: "待机", headline: "未发现同时运行",
+            return .init(tone: .quiet, short: "待机", headline: "未发现应用共存",
                          detail: "助手仅监测运行状态，无法拦截访问。")
         }
     }

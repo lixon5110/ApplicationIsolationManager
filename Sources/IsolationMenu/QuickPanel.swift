@@ -90,6 +90,7 @@ struct QuickPanel: View {
     private var options: some View {
         Menu {
             Button("管理应用…") { open(.page(.rules)) }
+            Button("添加拒绝项…") { open(.addTarget) }.disabled(model.damagedPreferences)
             Button("查看提醒…") { open(.reminders) }
             Button("核对配置…") { open(.page(.export)) }
             Divider()
@@ -113,15 +114,17 @@ struct QuickPanel: View {
         let rows = model.panelRows
         let list = VStack(spacing: 0) {
             ForEach(rows) { row in
-                Button {
-                    if model.maskNames { open(.page(.rules)) }
-                    else { open(.application(row)) }
-                } label: {
-                    LiveRow(row: row)
+                if model.maskNames {
+                    LiveRow(row: row, interactive: false)
+                        .help("请先显示名称，再打开具体应用")
+                } else {
+                    Button { open(.application(row)) } label: {
+                        LiveRow(row: row, interactive: true)
+                    }
+                    .buttonStyle(PanelRowStyle())
+                    .help(row.title + "，" + row.detail)
+                    .accessibilityHint("查看应用详情")
                 }
-                .buttonStyle(PanelRowStyle())
-                .help(model.maskNames ? "管理窗口会显示完整应用名称和标识符" : row.title + "，" + row.detail)
-                .accessibilityHint(model.maskNames ? "打开显示完整信息的管理窗口" : "查看应用详情")
             }
         }
         if rows.count > 4 {
@@ -134,6 +137,7 @@ struct QuickPanel: View {
 
 private struct LiveRow: View {
     let row: PanelRow
+    let interactive: Bool
     var body: some View {
         HStack(spacing: 8) {
             AppArtwork(id: row.bundleID, role: row.kind == .target ? .deny : .observer, size: 28)
@@ -150,7 +154,7 @@ private struct LiveRow: View {
             }
             Text(row.activity).font(.callout).fixedSize()
                 .foregroundStyle(row.running ? Color.primary : .secondary)
-            DisclosureMark()
+            if interactive { DisclosureMark() }
         }
         .padding(.horizontal, 8)
         .frame(minHeight: 44)

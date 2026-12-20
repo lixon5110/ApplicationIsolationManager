@@ -59,6 +59,17 @@ final class RenderingTests: XCTestCase {
         model.mute(minutes: 15)
         try await renderPanel(model, name: "panel-private", dark: true)
         model.setMaskNames(false)
+        let basicApps = desktop.apps
+        for number in 1...6 {
+            let id = "local.example.app" + String(number)
+            XCTAssertTrue(model.addRule(id, role: .deny))
+            desktop.apps.append(AppInfo(bundleID: id, name: String(repeating: "长名字", count: 10)))
+        }
+        model.refresh()
+        XCTAssertGreaterThan(model.panelRows.count, 4)
+        try await renderPanel(model, name: "panel-many")
+        desktop.apps = basicApps
+        for number in 1...6 { model.remove("local.example.app" + String(number)) }
         model.setGlass(false)
         try await renderPanel(model, name: "panel-solid")
         model.setGlass(true)
@@ -79,8 +90,9 @@ final class RenderingTests: XCTestCase {
                                                          policy: model.policy))
         try await render(ManagerView(model: model, version: version), size: ManagerView.minimumSize,
                          name: "audit", manager: model)
-        try await render(RuleSheet(model: model, draft: RuleDraft()),
-                         name: "editor")
+        try await render(RuleSheet(model: model, draft: RuleDraft()), name: "editor")
+        try await render(RuleSheet(model: model, draft: RuleDraft(candidate: Policy.exampleID)),
+                         name: "editor-duplicate")
         model.page = .rules
         model.setGlass(false)
         try await render(ManagerView(model: model, version: version).modifier(AIMAppearance(model: model)),
@@ -103,6 +115,7 @@ final class RenderingTests: XCTestCase {
                                       manager: DesktopModel? = nil) async throws {
         // Provide a deterministic underlay where the real app uses the system popover.
         let view = NSHostingView(rootView: content.background(Color(nsColor: .windowBackgroundColor))
+            .environment(\.locale, Locale(identifier: "zh_CN"))
             .environment(\.appearsActive, true)
             .environment(\.colorScheme, dark ? .dark : .light))
         let expected = size ?? view.fittingSize

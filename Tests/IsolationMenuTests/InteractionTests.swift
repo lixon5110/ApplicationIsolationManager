@@ -40,6 +40,9 @@ final class InteractionTests: XCTestCase {
         XCTAssertEqual(model.journalFilter, .warning)
         XCTAssertTrue(model.navigate(.page(.journal)))
         XCTAssertNil(model.journalFilter)
+        XCTAssertTrue(model.navigate(.addTarget))
+        XCTAssertEqual(model.draft?.role, .deny)
+        XCTAssertEqual(model.draft?.initialID, "")
     }
 
     @MainActor

@@ -78,6 +78,9 @@ struct RuleSheet: View {
                 .labelsHidden().pickerStyle(.segmented)
                 .onChange(of: role) { _, _ in error = nil }
                 SupportingText(text: explanation)
+                if role != .deny, draft.original?.role == .deny || id == Policy.exampleID {
+                    SupportingText(text: "改变类别后，导出的配置将不再拒绝此应用。", warning: true)
+                }
             }
             HStack(spacing: 8) {
                 Spacer()
