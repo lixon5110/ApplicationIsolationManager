@@ -113,3 +113,25 @@ final class SessionTests: XCTestCase {
         XCTAssertEqual(journal.filtered(by: nil).count, 4)
     }
 }
+
+extension SessionTests {
+    func testForegroundPriorityAndStableOrderingAcrossWorkspaceRefreshes() throws {
+        var policy = Policy()
+        try policy.add(Rule("local.Zulu", .deny))
+        try policy.add(Rule("local.Alpha", .deny))
+        let apps = [
+            AppInfo(bundleID: "local.agent", name: "SkydiveHelper"),
+            AppInfo(bundleID: "local.Alpha"),
+            AppInfo(bundleID: "local.Zulu", isActive: true),
+            AppInfo(bundleID: Policy.exampleID),
+            AppInfo(bundleID: "local.Zulu")
+        ]
+        let snapshot = IsolationCore.Observation(apps, policy: policy)
+        XCTAssertEqual(snapshot.matches.compactMap(\.bundleID),
+                       ["local.Zulu", Policy.exampleID, "local.Alpha", "local.agent"])
+        XCTAssertEqual(snapshot.matches.first?.instances, 2)
+        XCTAssertEqual(snapshot, IsolationCore.Observation(apps.reversed(), policy: policy))
+        XCTAssertEqual(AppInfo(bundleID: nil, name: "\n\t", executable: "  ").displayName, "未知应用")
+        XCTAssertEqual(AppInfo(bundleID: nil, name: nil, executable: "helper").displayName, "helper")
+    }
+}
