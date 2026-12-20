@@ -1,0 +1,87 @@
+import AppKit
+import IsolationCore
+@testable import IsolationMenu
+
+/// A standalone, non-shipping host for the real accessory app UI. It is
+/// launched by Launch Services, since XCTest can keep test windows inactive.
+@main
+@MainActor
+final class DesktopFixture: NSObject, NSApplicationDelegate {
+    private var apps = [AppInfo(bundleID: "local.test.Desktop")]
+    private let domain = "local.aim.WindowTest." + UUID().uuidString
+    private var controller: MenuController?
+
+    static func main() {
+        guard ProcessInfo.processInfo.environment["RUNNER_ENVIRONMENT"] == "github-hosted",
+              ProcessInfo.processInfo.environment["GITHUB_ACTIONS"] == "true" else { exit(1) }
+        let app = NSApplication.shared
+        AppDelegate.useAccessoryPolicy()
+        let delegate = DesktopFixture()
+        app.delegate = delegate
+        withExtendedLifetime(delegate) { app.run() }
+    }
+
+    func applicationDidFinishLaunching(_ notification: Notification) {
+        Task { @MainActor in
+            do {
+                try await exercise()
+                controller?.stop()
+                UserDefaults(suiteName: domain)?.removePersistentDomain(forName: domain)
+                NSApp.terminate(nil)
+            } catch {
+                NSLog("AIM visual fixture failed")
+                exit(1)
+            }
+        }
+    }
+
+    private func exercise() async throws {
+        guard let settings = UserDefaults(suiteName: domain) else { throw CocoaError(.executableLoad) }
+        let model = DesktopModel(preferences: settings, readApps: { [weak self] in self?.apps ?? [] },
+                                 playSound: {})
+        let shell = MenuController(model: model)
+        controller = shell
+        NSApp.mainMenu = shell.applicationMenu()
+        try await Task.sleep(for: .milliseconds(400))
+        shell.togglePanel()
+        try await Task.sleep(for: .milliseconds(350))
+        guard let popover = shell.panel.contentViewController?.view.window, shell.panel.isShown else {
+            throw CocoaError(.executableLoad)
+        }
+        try captureTestWindow(popover, name: "active-menu")
+        apps += [
+            AppInfo(bundleID: Policy.exampleID, name: "微信", isActive: true),
+            AppInfo(bundleID: "local.example.Skydive", name: "SkydiveHelper")
+        ]
+        model.refresh()
+        try await Task.sleep(for: .milliseconds(350))
+        try captureTestWindow(popover, name: "active-alert")
+        _ = model.addRule("local.example.Skydive", role: .observer)
+        model.select(Policy.exampleID)
+        shell.show(.rules)
+        guard let window = shell.managerWindow else { throw CocoaError(.executableLoad) }
+        window.appearance = NSAppearance(named: .aqua)
+        try await capture(window, "active-rules")
+        window.appearance = NSAppearance(named: .darkAqua)
+        try await capture(window, "active-dark")
+        window.appearance = NSAppearance(named: .aqua)
+        shell.show(.export)
+        try await capture(window, "active-config")
+        shell.show(.journal)
+        try await capture(window, "active-log")
+        shell.show(.preferences)
+        try await capture(window, "active-general")
+        shell.show(.rules)
+        model.query = "no-such-application"
+        try await capture(window, "active-empty")
+        guard NSApp.activationPolicy() == .accessory else { throw CocoaError(.executableLoad) }
+        let result = "Native fixture isKeyWindow \(window.isKeyWindow), NSApp active \(NSApp.isActive), accessory policy verified"
+        let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
+        try result.write(to: root.appendingPathComponent("Artifacts/desktop-check.txt"), atomically: true, encoding: .utf8)
+    }
+
+    private func capture(_ window: NSWindow, _ name: String) async throws {
+        try await Task.sleep(for: .milliseconds(480))
+        try captureTestWindow(window, name: name)
+    }
+}
