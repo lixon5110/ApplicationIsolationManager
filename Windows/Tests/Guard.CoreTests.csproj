@@ -1,0 +1,12 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFrameworks>net10.0;net48</TargetFrameworks>
+    <RootNamespace>Guard.Tests</RootNamespace>
+    <OutputType>Exe</OutputType>
+    <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="Check.cs;EngineTests.cs;PolicyTests.cs;SettingsTests.cs;CoreTests.cs" />
+    <ProjectReference Include="../Core/Guard.Core.csproj" />
+  </ItemGroup>
+</Project>

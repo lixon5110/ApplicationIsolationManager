@@ -1,0 +1,26 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net48</TargetFramework>
+    <RootNamespace>Guard</RootNamespace>
+    <OutputType>WinExe</OutputType>
+    <PlatformTarget>AnyCPU</PlatformTarget>
+    <Prefer32Bit>false</Prefer32Bit>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+    <ApplicationIcon>../Assets/Guard.ico</ApplicationIcon>
+    <AssemblyTitle>Skydive Guard for WeChat</AssemblyTitle>
+    <Description>Skydive 微信守护 · Local Windows tray monitor</Description>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../Core/Guard.Core.csproj" />
+    <Compile Include="../Platform/*.cs" />
+    <Reference Include="System.Windows.Forms" />
+    <Reference Include="System.Drawing" />
+    <Reference Include="WindowsBase" />
+    <Reference Include="PresentationCore" />
+    <Reference Include="PresentationFramework" />
+    <Reference Include="System.Xaml" />
+    <EmbeddedResource Include="../Assets/*.ico" LogicalName="%(Filename).ico" />
+    <EmbeddedResource Include="Styles.xaml" LogicalName="Styles.xaml" />
+    <InternalsVisibleTo Include="Guard.WindowsTests" />
+  </ItemGroup>
+</Project>

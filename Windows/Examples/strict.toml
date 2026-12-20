@@ -1,0 +1,14 @@
+# Windows Computer Use. Review before merging. Skydive coverage is unverified.
+
+[computer_use]
+default_app_access = "deny"
+
+[computer_use.windows.aumids]
+"Example.Chat_123456789abcd!App" = "deny"
+"Example.Editor_123456789abcd!Editor" = "allow"
+
+[[computer_use.windows.exes]]
+publisher_name = "CN=Example Publisher, O=Example Ltd, C=US"
+product_name = "Guard Test Chat"
+binary_name = "TestChat.exe"
+access = "deny"

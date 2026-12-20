@@ -1,0 +1,16 @@
+<Project>
+  <PropertyGroup>
+    <LangVersion>latest</LangVersion>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>disable</ImplicitUsings>
+    <Version>0.4.0</Version>
+    <Product>Skydive Guard for WeChat</Product>
+    <Authors>Skydive Guard for WeChat contributors</Authors>
+    <Company>Skydive Guard for WeChat contributors</Company>
+    <Deterministic>true</Deterministic>
+    <DebugType>portable</DebugType>
+    <RestorePackagesWithLockFile>true</RestorePackagesWithLockFile>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+    <NuGetAudit>true</NuGetAudit>
+  </PropertyGroup>
+</Project>

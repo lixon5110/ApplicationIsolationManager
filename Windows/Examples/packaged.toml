@@ -1,0 +1,4 @@
+# Windows Computer Use. Review before merging. Skydive coverage is unverified.
+
+[computer_use.windows.aumids]
+"Example.Chat_123456789abcd!App" = "deny"

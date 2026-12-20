@@ -1,0 +1,7 @@
+# Windows Computer Use. Review before merging. Skydive coverage is unverified.
+
+[[computer_use.windows.exes]]
+publisher_name = "CN=Example Publisher, O=Example Ltd, C=US"
+product_name = "Guard Test Chat"
+binary_name = "TestChat.exe"
+access = "deny"
