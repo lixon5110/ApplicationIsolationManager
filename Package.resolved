@@ -1,0 +1,15 @@
+{
+  "originHash" : "82fb82537a5d1c1df93eff8597e1b8e169d29111c767f3f872d62b64481c193d",
+  "pins" : [
+    {
+      "identity" : "tomldecoder",
+      "kind" : "remoteSourceControl",
+      "location" : "https://github.com/dduan/TOMLDecoder.git",
+      "state" : {
+        "revision" : "a2bbd2796fe3064e107de18cb56031052c4fa899",
+        "version" : "0.4.5"
+      }
+    }
+  ],
+  "version" : 3
+}

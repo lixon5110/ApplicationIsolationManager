@@ -32,6 +32,7 @@ bundle_app() {
         plutil -replace CFBundleExecutable -string "$exe" "$plist"
         plutil -replace LSUIElement -bool false "$plist"
     else
+        install -m 644 Docs/TOMLDecoder-LICENSE.md "$app/Contents/Resources/"
         install -m 644 "$stage/AIM.icns" "$app/Contents/Resources/AIM.icns"
         plutil -insert CFBundleIconFile -string AIM.icns "$plist"
     fi

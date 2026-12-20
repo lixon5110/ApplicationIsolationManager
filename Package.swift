@@ -3,7 +3,7 @@ import PackageDescription
 
 var products: [Product] = [.library(name: "IsolationCore", targets: ["IsolationCore"])]
 var targets: [Target] = [
-    .target(name: "IsolationCore"),
+    .target(name: "IsolationCore", dependencies: [.product(name: "TOMLDecoder", package: "TOMLDecoder")]),
     .testTarget(name: "IsolationCoreTests", dependencies: ["IsolationCore"])
 ]
 #if os(macOS)
@@ -22,5 +22,8 @@ let package = Package(
     name: "ApplicationIsolationManager",
     platforms: [.macOS("26.0")],
     products: products,
+    dependencies: [
+        .package(url: "https://github.com/dduan/TOMLDecoder.git", exact: "0.4.5")
+    ],
     targets: targets
 )

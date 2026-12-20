@@ -29,6 +29,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         Self.useAccessoryPolicy()
         let controller = MenuController(model: DesktopModel())
         self.controller = controller
+        NSApp.mainMenu = controller.applicationMenu()
         if CommandLine.arguments.contains("--settings") { controller.show(.preferences) }
     }
 
@@ -150,6 +151,28 @@ final class MenuController: NSObject {
         }
         NSApp.activate()
         window.makeKeyAndOrderFront(nil)
+    }
+
+    /// An accessory app has no visible menu bar of its own. Standard responder
+    /// actions let text fields and sheets handle Command shortcuts locally.
+    func applicationMenu() -> NSMenu {
+        let root = NSMenu()
+        let application = NSMenu(title: "应用隔离助手")
+        root.addItem(withTitle: application.title, action: nil, keyEquivalent: "").submenu = application
+        application.addItem(withTitle: "偏好设置…", action: #selector(options), keyEquivalent: ",").target = self
+        application.addItem(withTitle: "关闭窗口", action: #selector(NSWindow.performClose(_:)), keyEquivalent: "w")
+        application.addItem(withTitle: "退出应用隔离助手", action: #selector(quit), keyEquivalent: "q").target = self
+        let edit = NSMenu(title: "编辑")
+        root.addItem(withTitle: edit.title, action: nil, keyEquivalent: "").submenu = edit
+        edit.addItem(withTitle: "撤销", action: NSSelectorFromString("undo:"), keyEquivalent: "z")
+        let redo = edit.addItem(withTitle: "重做", action: NSSelectorFromString("redo:"), keyEquivalent: "z")
+        redo.keyEquivalentModifierMask = [.shift, .command]
+        edit.addItem(.separator())
+        edit.addItem(withTitle: "剪切", action: #selector(NSText.cut(_:)), keyEquivalent: "x")
+        edit.addItem(withTitle: "复制", action: #selector(NSText.copy(_:)), keyEquivalent: "c")
+        edit.addItem(withTitle: "粘贴", action: #selector(NSText.paste(_:)), keyEquivalent: "v")
+        edit.addItem(withTitle: "全选", action: #selector(NSText.selectAll(_:)), keyEquivalent: "a")
+        return root
     }
 
     func shortcutMenu() -> NSMenu {
