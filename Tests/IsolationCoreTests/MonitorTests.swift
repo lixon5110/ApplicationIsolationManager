@@ -54,6 +54,11 @@ final class MonitorTests: XCTestCase {
         XCTAssertTrue(state.conflict)
         XCTAssertEqual(state.agentCount, 1)
         XCTAssertEqual(state.hostOnlyCount, 0)
+        let uncertain = Observation([AppInfo(bundleID: "org.example.private"),
+                                     AppInfo(bundleID: nil, executable: "Codex Computer Use")], policy: policy)
+        XCTAssertTrue(uncertain.conflict)
+        XCTAssertEqual(uncertain.unverifiedTargetCount, 1)
+        XCTAssertEqual(uncertain.matches.map(\.evidence), [.caseVariant, .name])
         policy.remove("org.example.Private")
         XCTAssertEqual(Observation(apps, policy: policy).state, .agentOnly)
     }

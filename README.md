@@ -1,6 +1,6 @@
 # Skydive 微信守护 · Skydive Guard for WeChat
 
-[English](README.en.md)　·　[Windows 使用说明](https://github.com/lixon5110/ApplicationIsolationManager/blob/v0.4.0/Windows/README.md)　·　[macOS 使用说明](#macos)　·　[全部版本](https://github.com/lixon5110/ApplicationIsolationManager/releases)
+[English](README.en.md)　·　[下载与常见问题](https://skydive-wechat-guard.wlx5110.chatgpt.site/)　·　[Windows 使用说明](https://github.com/lixon5110/ApplicationIsolationManager/blob/v0.4.0/Windows/README.md)　·　[macOS 使用说明](#macos)　·　[全部版本](https://github.com/lixon5110/ApplicationIsolationManager/releases)
 
 微信和独立的 Skydive 同时运行时，工具会弹出 **“Skydive，请勿操作微信”**。可以只看状态、接收提醒，或授权工具请求 Skydive 正常退出。还可以为微信生成 Computer Use 拒绝规则，核对自己选择的配置文件。
 
@@ -43,6 +43,7 @@
 
 ![托盘面板](Docs/Images/windows-tray.png)
 ![三种处理方式](Docs/Images/windows-overview.png)
+![仅宿主时的提示](Docs/Images/windows-host.png)
 ![配置与拒绝规则冲突](Docs/Images/windows-rules.png)
 
 以上是原生 WPF 界面，使用测试数据与实色侧栏。[Windows 测试结果](Docs/Windows-Results.md) · [技术边界与双客户端验收](https://github.com/lixon5110/ApplicationIsolationManager/blob/v0.4.0/Windows/BOUNDARIES.md)
@@ -85,11 +86,21 @@ shasum -a 256 ~/Downloads/SkydiveWeChatGuard-arm64.dmg
 
 在菜单栏点 **打开微信前检查**，可查看当前运行迹象、本地规则、上次配置核对和人工停止步骤。检查页不会启动外部应用。进入 **通用 → 防止误操作**，可单独启用“仅发现宿主时也提醒”或“微信回到前台时再次提醒”，后者至少间隔 15 秒。两项默认关闭。
 
+<details>
+<summary>查看检查页、通用设置及仅宿主提醒</summary>
+
+![打开前检查发现示例配置冲突](Docs/Images/preflight.png)
+![仅宿主时提醒用户确认](Docs/Images/host.png)
+![通用设置中的两个可选开关](Docs/Images/general.png)
+
+</details>
+
 #### 启用自动退出
 
 1. 先退出旧版并关闭其登录项。安装文件名中带有 `AutoQuit` 的版本。两版使用独立的偏好和登录项，可用“规则备份”迁移名单。
 2. 在“应用”中核对微信的 Bundle ID，保留精确的“拒绝访问”规则。然后进入“通用 → 同时运行时 → 自动退出 Skydive”。
 3. 第一步选择本机微信，第二步选择你信任的独立 `Skydive.app` 或 `SkydiveHelper.app`。核对**两端**的发布者、应用标识、Team ID 和路径后确认。如果已经同时运行，确认后会立即尝试退出控制端。
+   Mac App Store 分发的应用可能显示 Apple 签名。请同时核对团队 ID 和安装路径。工具会在请求前重新核对两端运行实例。发布者不明时请取消绑定。
 4. 切回“弹窗提醒”或“仅查看”会清除绑定并停止新的退出请求。已发出的请求无法撤回。微信关闭后不会自动重启 Skydive。
 
 **看到“退出需检查”时，请手动停止控制并确认共享已结束。** 关闭弹窗不会清除这条状态。点菜单栏面板的“同时运行时”可查看原因。
@@ -156,7 +167,7 @@ shasum -a 256 ~/Downloads/SkydiveWeChatGuard-arm64.dmg
 ### 本机数据与卸载
 
 - 沙盒标准版只有应用沙盒和用户所选文件读写权限。[Apple 的正常退出 API](https://developer.apple.com/documentation/appkit/nsrunningapplication/terminate()) 不允许沙盒应用退出其他应用，因此自动退出版在沙盒外运行，没有特权辅助进程。两版均不要求管理员权限、辅助功能、录屏、输入监控、麦克风或完全磁盘访问。无需降低系统安全等级。
-- 两版均不上传信息。自动退出绑定仅在该版的本机偏好中保存两端的应用标识、可执行文件名、签名团队 ID 和安装路径，不进入规则备份或事件日志。
+- 两版均不上传信息。自动退出绑定仅在该版的本机偏好中保存两端的应用标识、可执行文件名、签名团队 ID 和安装路径，不进入规则备份或事件日志。自动退出版另有一个空的本地锁文件，用于避免多个副本重复发出退出请求。
 - 只读核对后最多 10 分钟监听该文件的变更通知。不会自动重读、改写文件或保存路径。规则和偏好留在本机，记录最多 100 条，只含时间与事件，退出清空。
 - 规则备份包含 Bundle ID、类别和严格模式，不含配置原文、日志、自启或声音设置。请妥善保管。手动导出的记录和备份需要自行删除。
 - 更新前先退出旧版，把新应用放回原位置。卸载前关闭自启，退出并移除应用。如需撤回手动合并的规则，请恢复自己的配置备份并重启客户端。

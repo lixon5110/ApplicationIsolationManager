@@ -27,6 +27,8 @@ final class GuardPairTests: XCTestCase {
     }
 
     func testLaunchOrderNeverChangesAction() {
+        XCTAssertEqual(binding.team, binding.controller.team)
+        XCTAssertNotEqual(binding.team, binding.chat.team)
         for apps in [[target, controller], [controller, target]] {
             let pair = GuardPair(apps, policy: Policy(), binding: binding)
             XCTAssertTrue(pair.overlap)
@@ -59,10 +61,23 @@ final class GuardPairTests: XCTestCase {
                               processID: pid, launchDate: launch)
             let next = plan([chat, app])
             XCTAssertNotEqual(next, original)
-            XCTAssertNotEqual(GuardPair([chat, app], policy: Policy(), binding: binding).riskKeys, originalKeys)
+            let fresh = GuardPair([chat, app], policy: Policy(), binding: binding).riskKeys
+            XCTAssertNotEqual(fresh, originalKeys)
+            XCTAssertTrue(fresh.contains { $0.reconciling(originalKeys).isNew })
+            XCTAssertFalse(fresh.contains { $0.reconciling(fresh).isNew })
             XCTAssertEqual(next, .quit(binding, .init(processID: pid, launched: launch,
                                                        chatPID: chatPID, chatLaunched: chatLaunch)))
         }
+        let sparse = GuardPair([AppInfo(bundleID: binding.identifier, executable: "Skydive", processID: 840)],
+                               policy: Policy(), binding: binding).riskKeys
+        let latest = GuardPair([controller], policy: Policy(), binding: binding).riskKeys
+        let merged = sparse.map { $0.reconciling(originalKeys) }
+        XCTAssertEqual(Set(merged.map(\.key)), latest)
+        XCTAssertFalse(merged.contains { $0.isNew })
+        XCTAssertFalse(latest.contains { $0.reconciling(sparse).isNew })
+        let anonymous = GuardPair([AppInfo(bundleID: nil, name: "Skydive")], policy: Policy()).riskKeys
+        XCTAssertTrue(anonymous.contains { $0.reconciling(latest).isNew })
+        XCTAssertFalse(anonymous.contains { $0.reconciling(anonymous).isNew })
     }
 
     func testHostsCanOnlyWarnWhenEnabledAndComputerUseOnlyPrompts() {

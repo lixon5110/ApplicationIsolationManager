@@ -6,7 +6,7 @@
 
 ## 运行环境与范围
 
-2026-12-20，[GitHub Actions 运行 50644545998][run] 在两台 Windows 托管机器上测试了提交 [`f81a3c8`][commit]。两台机器均用 .NET SDK 10.0.405 和锁定的 NuGet 依赖编译 Release 版，构建均为零警告、零错误。WPF 应用面向 .NET Framework 4.8，使用 AnyCPU，关闭了 Prefer32Bit。
+2026-12-20，[GitHub Actions 运行 50646880965][run] 在两台 Windows 托管机器上测试了提交 [`e2d4801`][commit]。两台机器均用 .NET SDK 10.0.405 和锁定的 NuGet 依赖编译 Release 版，构建均为零警告、零错误。WPF 应用面向 .NET Framework 4.8，使用 AnyCPU，关闭了 Prefer32Bit。
 
 | 系统 | 应用实际运行架构 | 安装包与免安装 ZIP |
 |---|---|---|
@@ -19,15 +19,15 @@
 
 | 组别 | 每台机器通过的断言数 | 组成 |
 |---|---:|---|
-| 核心逻辑 | 187 | 状态机 107、Windows 规则 35、设置与备份 45 |
-| Windows 与 WPF | 540 | 进程与签名 17、自建窗口 17、启动与单实例 7、会话 87、登录快捷方式 6、交互与布局 406 |
+| 核心逻辑 | 203 | 状态机 123、Windows 规则 35、设置与备份 45 |
+| Windows 与 WPF | 543 | 进程与签名 17、自建窗口 17、启动与单实例 7、会话 90、登录快捷方式 6、交互与布局 406 |
 | 分发包启动 | 21 | 解压版、英文安装版和中文安装版各 7 条 |
 
 ## 测试内容
 
 | 范围 | 验证内容 |
 |---|---|
-| 状态与退出 | 两种启动顺序、单次提醒、仅查看、宿主与独立程序区分、未绑定助手先启动、重复实例、启动宽限、请求失败、5 秒超时、30 秒冷却、时钟回拨、旧请求失效、核验期间撤销授权 |
+| 状态与退出 | 两种启动顺序、单次提醒、仅查看、宿主与独立程序区分、未绑定助手先启动、重复实例、启动宽限、请求失败、5 秒超时、30 秒冷却、时钟回拨、旧请求失效、核验期间撤销授权、微信单独重启、短暂漏报与退出请求日志去重 |
 | 宿主提醒 | 模拟微信与 ChatGPT 或 Codex 同时运行，检查默认关闭、仅弹窗模式生效、同轮只提示一次、无提示音、不计独立共存时间、不发退出请求。开启名称遮挡后，点击提醒的“设置”能从托盘打开偏好设置，宿主开关仍为开启 |
 | 进程和签名 | 实际枚举当前会话的测试进程与窗口，检查启动时间、可执行路径和过期 PID。使用 Windows 本地信任策略核验微软签名程序，单独核对摘要。发布代码拒绝无签名测试程序和构造的绑定。测试代码另外对自己创建的测试窗口发出正常关闭请求，确认另一个窗口仍在 |
 | 常驻与交互 | 启动实际 EXE，检查后台启动无可见主窗口，再启动时原实例打开窗口、第二个进程退出。检查右键菜单可重复打开、关闭后重开托盘面板、隐藏主窗口保留托盘、提醒有 `WS_EX_NOACTIVATE` 标志、模拟会话恢复后重新核对未确认提醒、切换语言与名称遮挡 |
@@ -57,13 +57,14 @@
 
 [Windows user guide](https://github.com/lixon5110/ApplicationIsolationManager/blob/v0.4.0/Windows/README.en.md) · [Manual checks W1–W5](https://github.com/lixon5110/ApplicationIsolationManager/blob/v0.4.0/Windows/BOUNDARIES.md#manual-checks-on-a-test-pc) · [Release files and checksums][release]
 
-**Both Windows jobs passed.** On December 20, 2026, [GitHub Actions run 50644545998][run] tested [`f81a3c8`][commit] on Windows Server 2025 Datacenter build 26100 x64 and Windows 11 Enterprise build 26200 Arm64. Both used .NET SDK 10.0.405, locked dependencies and a Release build of the AnyCPU WPF app targeting .NET Framework 4.8. Neither build produced warnings or errors.
+**Both Windows jobs passed.** On December 20, 2026, [GitHub Actions run 50646880965][run] tested [`e2d4801`][commit] on Windows Server 2025 Datacenter build 26100 x64 and Windows 11 Enterprise build 26200 Arm64. Both used .NET SDK 10.0.405, locked dependencies and a Release build of the AnyCPU WPF app targeting .NET Framework 4.8. Neither build produced warnings or errors.
 
-Each machine passed **187 core assertions**, **540 Windows and WPF assertions**, and **21 additional launch assertions** across the extracted ZIP and the English and Chinese installations. The x64 job built the ZIP and per-user installer. The Arm64 job downloaded those exact files and checked the payload against its own build. SHA-256 values matched on both machines. `IsWow64Process2` showed the app running natively on each architecture. The installer itself may run under Windows compatibility support.
+Each machine passed **203 core assertions**, **543 Windows and WPF assertions**, and **21 additional launch assertions** across the extracted ZIP and the English and Chinese installations. The x64 job built the ZIP and per-user installer. The Arm64 job downloaded those exact files and checked the payload against its own build. SHA-256 values matched on both machines. `IsWow64Process2` showed the app running natively on each architecture. The installer itself may run under Windows compatibility support.
 
 | Area | What the checks established |
 |---|---|
 | Install and launch | All 11 ZIP files matched. The guard launched from a path containing spaces and Chinese characters. A second launch opened the original tray instance. Both fresh silent installations verified shortcuts and uninstall. Removing the installed guard deleted its own sign-in shortcut and preserved a portable copy’s shortcut in a separate test. |
+| Request safeguards | A WeChat restart or a missed process scan does not resend an accepted or rejected request to the same observed controller. The request log counts actual dispatches. |
 | Reminders | Simulated host observations exercised opt-in behavior, deduplication, masking and the reminder’s Settings link. Host hints caused no sound, overlap timer or quit request. A standalone controller could still trigger a separate reminder. |
 | Identity and quit requests | Windows enumerated test-owned processes and windows and verified a Microsoft-signed file. Shipping code rejected unsigned programs and fabricated bindings. A separate test requested a normal close only on a test-owned window. Simulated sessions covered timeouts, cooldowns and withdrawn consent. |
 | Configuration | Checks covered rule editing, conflicting decisions, cached approvals, live file changes, backups and failed saves. A separate local [schema check][schema] accepted all five Windows and macOS examples and rejected all five after an invalid value replaced `deny`. |
@@ -73,7 +74,7 @@ Each machine passed **187 core assertions**, **540 Windows and WPF assertions**,
 
 Windows 10, Windows 11 x64 client systems, mixed-DPI displays, physical lock and sleep transitions, system high contrast and screen readers still need hands-on checks. The interactive wizard, in-place or cross-language upgrades and setup or removal while the app is running remain untested. The installer and executable have no publisher signature.
 
-[run]: https://github.com/lixon5110/ApplicationIsolationManager/actions/runs/50644545998
-[commit]: https://github.com/lixon5110/ApplicationIsolationManager/commit/f81a3c8969923570504ceb4a5528ed4d3b8c4882
+[run]: https://github.com/lixon5110/ApplicationIsolationManager/actions/runs/50646880965
+[commit]: https://github.com/lixon5110/ApplicationIsolationManager/commit/e2d4801c0c313fb8e56a880e0f762a2b5efb6341
 [release]: https://github.com/lixon5110/ApplicationIsolationManager/releases/tag/v0.4.0
 [schema]: https://learn.chatgpt.com/docs/config-schema.json

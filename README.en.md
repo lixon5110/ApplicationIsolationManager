@@ -1,6 +1,6 @@
 # Skydive Guard for WeChat · macOS and Windows
 
-[简体中文](README.md)　·　[Windows guide](https://github.com/lixon5110/ApplicationIsolationManager/blob/v0.4.0/Windows/README.en.md)　·　[macOS guide](#macos)　·　[All releases](https://github.com/lixon5110/ApplicationIsolationManager/releases)
+[简体中文](README.md)　·　[Downloads and FAQ](https://skydive-wechat-guard.wlx5110.chatgpt.site/en/)　·　[Windows guide](https://github.com/lixon5110/ApplicationIsolationManager/blob/v0.4.0/Windows/README.en.md)　·　[macOS guide](#macos)　·　[All releases](https://github.com/lixon5110/ApplicationIsolationManager/releases)
 
 Get a local **“Skydive, don’t control WeChat”** reminder when WeChat and a standalone Skydive app run together. Monitor status, keep reminders on, or authorize a normal quit request. You can also build a Computer Use deny rule for WeChat and compare it with a configuration file you choose.
 
@@ -42,6 +42,7 @@ Guard never inspects messages or modifies WeChat. It cannot establish why an acc
 <summary>View the system tray, guard modes and file check</summary>
 
 ![System tray panel](Docs/Images/windows-tray-en.png)
+![Host reminder with synthetic data](Docs/Images/windows-host-en.png)
 ![Three overlap modes](Docs/Images/windows-overview-en.png)
 ![A file that conflicts with the intended denial](Docs/Images/windows-rules-en.png)
 
@@ -85,11 +86,21 @@ Click the menu bar icon → **On overlap** or open **General → WeChat and Skyd
 
 Open **Before opening WeChat** from the menu bar panel to review running apps, the local rule, the last configuration check and the manual stop steps. No external application is launched. **General → Avoid accidental actions** can warn about a possible host or remind you when WeChat returns to the front after at least 15 seconds. Both options start off.
 
+<details>
+<summary>See the preflight, General settings and host-only reminder</summary>
+
+![Preflight with a conflicting sample policy](Docs/Images/preflight-en.png)
+![Host-only reminder](Docs/Images/host-en.png)
+![Mac preferences](Docs/Images/general-en.png)
+
+</details>
+
 #### Enable Auto Quit
 
 1. Disable the previous copy’s login item and quit it. Install the build with `AutoQuit` in its filename. Each edition has its own preferences and login item. Rule backup can move the app list between editions.
 2. Check WeChat’s bundle ID in **Apps** and keep an exact **Deny** rule. In **General → On overlap**, choose **Auto-quit Skydive**.
 3. Select the installed WeChat app first. Then select the trusted standalone `Skydive.app` or `SkydiveHelper.app`. Check **both** publishers, bundle IDs, Team IDs and paths. If both apps are open, confirmation can send a quit request immediately.
+   Mac App Store apps can show an Apple certificate. Verify the Team ID and path as well. Guard checks the running pair again before asking only Skydive to quit. Avoid binding an unknown publisher.
 4. Switching to **Show reminder** or **Monitor only** removes the binding and stops new requests. A request already sent cannot be withdrawn. Quitting WeChat never restarts Skydive.
 
 **If you see “Check quit status”, stop control manually and confirm sharing has ended.** Dismissing the alert leaves this status visible. Click **On overlap** in the menu bar panel to see the reason.
@@ -151,7 +162,7 @@ Use the **test kit** in a disposable, non-sensitive session. Open `AIM Target.ap
 ### Data handling and removal
 
 - The standard build uses App Sandbox with read/write access to user-selected files. [Apple’s normal quit API](https://developer.apple.com/documentation/appkit/nsrunningapplication/terminate()) prevents sandboxed apps from quitting other apps. Auto Quit runs outside App Sandbox with no privileged helper. Neither edition requires administrator rights, Accessibility, Screen Recording, Input Monitoring, Microphone or Full Disk Access.
-- Neither edition uploads data. The optional binding stores both bundle IDs, executable names, signing Team IDs and installation paths in local preferences only. Backups and event logs exclude the binding.
+- Neither edition uploads data. The optional binding stores both bundle IDs, executable names, signing Team IDs and installation paths in local preferences only. Backups and event logs exclude the binding. Auto Quit uses an empty local lock file to keep a second copy from also issuing requests.
 - The check reads the selected file once and listens for change notifications for up to 10 minutes. It never rewrites or automatically rereads the file, and keeps no saved path. Local preferences persist. The 100-entry event log contains timestamps and event types and clears on quit.
 - A backup includes bundle IDs, roles and strict mode. It excludes the selected file, events, login and sound preferences. Keep exports private and remove them separately.
 - To upgrade, quit the old copy and replace it in Applications. To uninstall, disable Open at login, quit and remove the app. To revert manually merged rules, restore your own configuration backup and restart the client.
