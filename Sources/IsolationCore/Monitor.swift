@@ -78,7 +78,7 @@ public struct Observation: Equatable, Sendable {
 
 public enum Event: Equatable, Sendable {
     case state(Observation.State), possibleTarget, restoredDefaults, badArchive
-    case policyChanged, rejectedRule, saveFailed, exported, exportFailed
+    case policyChanged, rejectedRule, invalidBundle, saveFailed, exported, exportFailed
     case loginChanged, approvalNeeded, loginFailed
 }
 

@@ -4,8 +4,23 @@ import AppKit
 import IsolationCore
 import ServiceManagement
 
+enum ManagerPage: String, CaseIterable, Identifiable {
+    case rules, export, preferences, journal
+
+    var id: String { rawValue }
+    var title: String {
+        switch self {
+        case .rules: "应用名单"
+        case .export: "Computer Use 规则"
+        case .preferences: "偏好设置"
+        case .journal: "事件日志"
+        }
+    }
+}
+
 struct ManagerView: View {
     @ObservedObject var model: DesktopModel
+    @State var page: ManagerPage = .rules
     @State private var showReset = false
 
     var body: some View {
@@ -30,19 +45,29 @@ struct ManagerView: View {
                     Button("取消", role: .cancel) {}
                 }
             }
-            TabView {
-                RulesView(model: model)
-                    .disabled(model.damagedPreferences)
-                    .tabItem { Label("名单", systemImage: "list.bullet") }
-                ExportView(model: model)
-                    .disabled(model.damagedPreferences)
-                    .tabItem { Label("Computer Use", systemImage: "doc.text") }
-                OptionsView(model: model)
-                    .tabItem { Label("偏好设置", systemImage: "gearshape") }
-                JournalView(model: model)
-                    .tabItem { Label("事件日志", systemImage: "clock") }
+            Picker("管理页面", selection: $page) {
+                ForEach(ManagerPage.allCases) { item in
+                    Text(item.title).tag(item)
+                }
             }
+            .labelsHidden()
+            .pickerStyle(.segmented)
             .padding(.horizontal)
+            Group {
+                switch page {
+                case .rules:
+                    RulesView(model: model).disabled(model.damagedPreferences)
+                case .export:
+                    ExportView(model: model).disabled(model.damagedPreferences)
+                case .preferences:
+                    OptionsView(model: model)
+                case .journal:
+                    JournalView(model: model)
+                }
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .padding(.horizontal)
+            Divider()
             HStack(spacing: 12) {
                 Text(model.notice ?? "列表只在本机保存。管理器不检查或修改其他应用的授权。")
                     .font(.callout).foregroundStyle(.secondary)
@@ -85,7 +110,7 @@ private struct RulesView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
-            Text("拒绝目标参与共存告警。允许例外只在严格模式导出。控制端仅用于本地观察。")
+            Text("拒绝目标触发共存告警。允许例外仅在严格模式导出。控制端只用于本地观察。")
                 .foregroundStyle(.secondary)
             if model.snapshot.unverifiedTargetCount > 0 {
                 Text("检测到疑似微信，但没有精确匹配。请从运行列表核对实际 ID。")
@@ -102,7 +127,10 @@ private struct RulesView: View {
                     .textFieldStyle(.roundedBorder)
                     .onSubmit { add() }
                     .autocorrectionDisabled()
-                Menu("从运行列表选取") {
+                Button("选择应用…") {
+                    if let value = model.chooseApp() { id = value }
+                }
+                Menu("运行列表") {
                     ForEach(model.choices, id: \.self) { key in
                         Button(key) { id = key }
                     }
@@ -137,7 +165,7 @@ private struct RulesView: View {
                     Text("尚未添加规则").foregroundStyle(.secondary)
                 }
             }
-            Text("内置名称提示包括微信、Skydive、SkydiveHelper、Codex 和 ChatGPT。即使没有精确 ID 也可能发出告警。名称不能证明进程身份。")
+            Text("助手也会按微信、Skydive、SkydiveHelper、Codex 和 ChatGPT 等名称提示。请核对实际应用身份。")
                 .font(.callout).foregroundStyle(.secondary)
         }
         .padding()
@@ -265,6 +293,7 @@ extension IsolationCore.Event {
         case .restoredDefaults: "已重置本地配置"
         case .badArchive: "本地配置无法读取，已停用导出"
         case .policyChanged: "已保存本地设置"
+        case .invalidBundle: "所选应用缺少可用的标识符"
         case .rejectedRule: "标识符格式错误或与现有规则冲突"
         case .saveFailed: "本地配置保存失败"
         case .exported: "已导出规则片段，未自动应用"

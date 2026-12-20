@@ -17,13 +17,17 @@ final class RenderingTests: XCTestCase {
         XCTAssertTrue(model.addRule("local.aim.Target", role: .deny))
         XCTAssertTrue(model.addRule("local.aim.Control", role: .allow))
         model.notice = nil
-        let quick = NSHostingView(rootView: QuickPanel(model: model))
+        let quick = NSHostingView(rootView: QuickPanel(model: model)
+            .background(Color(nsColor: .windowBackgroundColor)))
         let size = quick.fittingSize
         XCTAssertEqual(size.width, 352, accuracy: 1)
         XCTAssertTrue((180...580).contains(size.height))
         try await render(quick, size: size, name: "panel")
-        let manager = NSHostingView(rootView: ManagerView(model: model))
-        try await render(manager, size: NSSize(width: 660, height: 554), name: "manager")
+        for page in ManagerPage.allCases {
+            let manager = NSHostingView(rootView: ManagerView(model: model, page: page)
+                .background(Color(nsColor: .windowBackgroundColor)))
+            try await render(manager, size: NSSize(width: 660, height: 554), name: page.rawValue)
+        }
     }
 
     @MainActor

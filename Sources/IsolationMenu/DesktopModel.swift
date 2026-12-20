@@ -2,6 +2,7 @@ import AppKit
 import Combine
 import IsolationCore
 import ServiceManagement
+import UniformTypeIdentifiers
 
 typealias Snapshot = IsolationCore.Observation
 
@@ -104,6 +105,22 @@ final class DesktopModel: ObservableObject {
     func clearJournal() { journal.clear() }
 
     func resetPreferences() { save(Policy(), reset: true) }
+
+    func chooseApp() -> String? {
+        let panel = NSOpenPanel()
+        panel.allowedContentTypes = [.applicationBundle]
+        panel.allowsMultipleSelection = false
+        panel.canChooseDirectories = false
+        panel.canChooseFiles = true
+        panel.title = "从应用包读取 Bundle ID"
+        guard panel.runModal() == .OK, let url = panel.url else { return nil }
+        guard let id = Bundle(url: url)?.bundleIdentifier, Policy.validID(id) else {
+            notice = "无法读取可用的 Bundle ID。请核对应用或手动输入。"
+            journal.append(.invalidBundle)
+            return nil
+        }
+        return id
+    }
 
     func addRule(_ id: String, role: Role) -> Bool {
         var updated = policy
