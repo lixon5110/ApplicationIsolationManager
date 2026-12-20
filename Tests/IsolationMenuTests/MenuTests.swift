@@ -150,9 +150,15 @@ final class MenuTests: XCTestCase {
         XCTAssertNotNil(button.image)
         XCTAssertTrue(button.image?.isTemplate == true)
         XCTAssertFalse(button.toolTip?.contains("微信") == true)
+        // A status item is attached to its menu bar window asynchronously.
+        try await Task.sleep(for: .milliseconds(350))
+        print("Status item: \(button.bounds), window \(button.window?.isVisible == true), initial panel \(menu.panel.contentSize)")
+        XCTAssertNotNil(button.window)
+        XCTAssertGreaterThan(menu.panel.contentSize.height, 200)
         menu.panel.animates = false
         menu.togglePanel()
         try await Task.sleep(for: .milliseconds(200))
+        print("Panel: \(menu.panel.contentSize) shown \(menu.panel.isShown)")
         XCTAssertTrue(menu.panel.isShown)
         XCTAssertEqual(menu.panel.contentSize.width, QuickPanel.width, accuracy: 2)
         let initialHeight = menu.panel.contentSize.height

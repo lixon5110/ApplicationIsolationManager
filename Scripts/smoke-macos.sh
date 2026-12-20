@@ -26,6 +26,12 @@ if sys.argv[1] == "IsolationMenu":
 if actual != expected:
     sys.exit("Unexpected signed entitlements")
 ' "$exe"
+    if [[ "$exe" == IsolationMenu ]]; then
+        [[ "$(plutil -extract LSUIElement raw "$app/Contents/Info.plist")" == true ]]
+        [[ -s "$app/Contents/Resources/AIM.icns" ]]
+    else
+        [[ "$(plutil -extract LSUIElement raw "$app/Contents/Info.plist")" == false ]]
+    fi
     "$app/Contents/MacOS/$exe" &
     pids+=("$!")
     sleep 2
@@ -34,4 +40,27 @@ if actual != expected:
 done
 sleep 2
 for pid in "${pids[@]}"; do kill -0 "$pid"; done
-echo "Three processes remained running. UI interaction and vendor behavior are not covered."
+check_aim_activation() {
+    /usr/bin/swift - "$1" "$2" <<'SWIFT'
+import AppKit
+
+guard let pid = Int32(CommandLine.arguments[1]),
+      let app = NSRunningApplication(processIdentifier: pid),
+      app.bundleIdentifier == "local.aim.Manager",
+      app.activationPolicy == .accessory else {
+    fatalError("Expected the packaged manager to be running with accessory activation policy")
+}
+print("Verified accessory status for packaged IsolationMenu " + CommandLine.arguments[2])
+SWIFT
+}
+
+check_aim_activation "${pids[0]}" "in the menu bar"
+echo "Three processes remained running. Vendor behavior is outside this check."
+# Relaunch the same executable with its settings visible. Only stop the process
+# that this script owns. Do not terminate another copy by name or bundle ID.
+kill -TERM "${pids[0]}"
+wait "${pids[0]}" 2>/dev/null || true
+"$PWD/IsolationMenu.app/Contents/MacOS/IsolationMenu" --settings &
+pids[0]="$!"
+sleep 2
+check_aim_activation "${pids[0]}" "launched with --settings"

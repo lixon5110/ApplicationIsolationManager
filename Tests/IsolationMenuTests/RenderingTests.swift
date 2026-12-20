@@ -120,6 +120,20 @@ final class RenderingTests: XCTestCase {
                 .appendingPathComponent("Artifacts/Views")
             try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
             try png.write(to: dir.appendingPathComponent(name + ".png"))
+            // AppKit cacheDisplay can omit live composition layers. Request an
+            // additional composited copy of this synthetic test window only,
+            // on ephemeral GitHub-hosted runners. Never capture the display.
+            if ProcessInfo.processInfo.environment["RUNNER_ENVIRONMENT"] == "github-hosted",
+               ["rules", "panel", "panel-private", "preferences-dark"].contains(name),
+               window.windowNumber > 0, window.isVisible, window.contentView === view {
+                let url = dir.appendingPathComponent("window-" + name + ".png")
+                let capture = Process()
+                capture.executableURL = URL(fileURLWithPath: "/usr/sbin/screencapture")
+                capture.arguments = ["-x", "-o", "-l\(window.windowNumber)", url.path]
+                try capture.run()
+                capture.waitUntilExit()
+                print("Synthetic test window \(name) compositor status \(capture.terminationStatus)")
+            }
         }
     }
 }

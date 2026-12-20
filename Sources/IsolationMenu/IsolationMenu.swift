@@ -70,10 +70,15 @@ final class MenuController: NSObject {
         panel.animates = !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
         let quickPanel = QuickPanel(model: model) { [weak self] destination in
             self?.show(destination)
-        }.modifier(AIMAppearance(model: model))
+        }
+        .modifier(AIMAppearance(model: model))
+        .onGeometryChange(for: CGSize.self) { proxy in proxy.size } action: { [weak self] size in
+            self?.sizePanel(to: size)
+        }
         let hosting = NSHostingController(rootView: quickPanel)
-        hosting.sizingOptions = [.preferredContentSize]
+        hosting.sizingOptions = [.intrinsicContentSize]
         panel.contentViewController = hosting
+        sizePanel(to: hosting.view.fittingSize)
         // Updating on the next run loop reads the new published values, not the old ones.
         subscription = model.objectWillChange.receive(on: RunLoop.main).sink { [weak self] _ in
             self?.updateItem()
@@ -104,10 +109,20 @@ final class MenuController: NSObject {
         }
     }
 
+    private func sizePanel(to size: NSSize) {
+        // A new hosting controller can report zero before its first layout.
+        // Keep a concrete width and let the view's fixed vertical size drive height.
+        guard size.height.isFinite, size.height > 0 else { return }
+        let measured = NSSize(width: QuickPanel.width, height: ceil(size.height))
+        if panel.contentSize != measured { panel.contentSize = measured }
+    }
+
     func togglePanel() {
         if panel.isShown { panel.performClose(nil); return }
         guard let button = item.button else { return }
         model.refresh()
+        panel.animates = !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
+        if let view = panel.contentViewController?.view { sizePanel(to: view.fittingSize) }
         panel.show(relativeTo: button.bounds, of: button, preferredEdge: .minY)
     }
 

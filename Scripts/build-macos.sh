@@ -14,6 +14,11 @@ stage="$(mktemp -d "$PWD/.build/aim-package.XXXXXX")"
 out="$stage/ApplicationIsolationManager"
 mkdir -p "$out"
 
+xcrun swiftc -parse-as-library -target arm64-apple-macosx26.0 \
+    Sources/IsolationMenu/BrandMark.swift Scripts/RenderIcon.swift -o "$stage/RenderIcon"
+"$stage/RenderIcon" "$stage/AIM.iconset"
+iconutil --convert icns --output "$stage/AIM.icns" "$stage/AIM.iconset"
+
 bundle_app() {
     local name="$1" product="$2" exe="$3" bid="$4" profile="$5"
     local app="$out/$name.app" plist
@@ -26,6 +31,9 @@ bundle_app() {
         plutil -replace CFBundleIdentifier -string "$bid" "$plist"
         plutil -replace CFBundleExecutable -string "$exe" "$plist"
         plutil -replace LSUIElement -bool false "$plist"
+    else
+        install -m 644 "$stage/AIM.icns" "$app/Contents/Resources/AIM.icns"
+        plutil -insert CFBundleIconFile -string AIM.icns "$plist"
     fi
     plutil -lint "$plist" "Resources/$profile.entitlements"
     install -m 755 "$bin/$product" "$app/Contents/MacOS/$exe"
@@ -45,10 +53,11 @@ cp README.md "$out/"
 cp -R Docs Examples "$out/"
 mkdir -p "$out/Scripts"
 cp Scripts/verify_policy.py "$out/Scripts/"
+ditto -c -k --sequesterRsrc --keepParent "$out/IsolationMenu.app" "$stage/AIM-Menu-arm64.zip"
 ditto -c -k --sequesterRsrc --keepParent "$out" "$stage/AIM-macOS-arm64.zip"
 if [[ -e Artifacts/ApplicationIsolationManager ]]; then
     mv Artifacts/ApplicationIsolationManager "$stage/previous"
 fi
 mv "$out" Artifacts/
-mv "$stage/AIM-macOS-arm64.zip" Artifacts/
+mv "$stage/AIM-macOS-arm64.zip" "$stage/AIM-Menu-arm64.zip" Artifacts/
 echo "已构建 Artifacts/ApplicationIsolationManager/IsolationMenu.app"
