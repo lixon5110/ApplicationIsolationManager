@@ -258,6 +258,12 @@ internal static class GuiTests
                 That(maskedHint.Masked && maskedHint.HostOnly && Find(maskedHint, "CopyInstruction") == null &&
                     !Below(maskedHint).OfType<TextBlock>().Any(t => new[] { "Skydive", "ChatGPT", "Codex", "WeChat", "微信" }
                     .Any(t.Text.Contains)), "host notices respect privacy masking");
+                host.Open(0);
+                main.Close();
+                Click(maskedHint, "ReminderSettings");
+                That(host.CurrentReminder == null && main.IsVisible && main.CurrentPage == 3 &&
+                    Find(main, "HostReminders") is CheckBox { IsChecked: true },
+                    "host reminder opens its enabled switch in Settings from the tray");
                 Click(main, "Mask");
                 host.Open(0);
                 scenario = scenario with { Controllers = new[] { controller } };

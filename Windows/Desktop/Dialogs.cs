@@ -118,6 +118,10 @@ internal sealed partial class ManagerWindow
             T("重新选择", "Select again"))) BindApps();
     }
 
+    private static string HostReminderHelp => T(
+        "如果只有 ChatGPT 或 Codex，请选择“弹窗提醒”，再到“偏好设置”开启“微信与 ChatGPT 或 Codex 同时运行时也提醒”。",
+        "If you only have ChatGPT or Codex, select Show reminder, then turn on Settings → Include ChatGPT and Codex in reminders.");
+
     private async Task<VerifiedFile?> Choose(AppRole role)
     {
         bool chat = role == AppRole.Chat;
@@ -152,8 +156,8 @@ internal sealed partial class ManagerWindow
         model.Add(Event.BindingFailed);
         Notify(chat ? T("无法核验。请选择具有可信签名的本地 WeChat.exe 或 Weixin.exe。",
                         "Select a trusted signed local WeChat.exe or Weixin.exe.")
-            : T("需要有独立签名的 Skydive 或 SkydiveHelper。仅有 ChatGPT 宿主时，请使用弹窗提醒。",
-                "A trusted signed Skydive or SkydiveHelper executable is required. For host-only installs, use reminders."), true);
+            : T("请选择具有可信签名的独立 Skydive 或 SkydiveHelper 程序。",
+                "Choose a trusted, signed Skydive or SkydiveHelper executable. ") + HostReminderHelp, true);
         return null;
     }
 
@@ -163,8 +167,9 @@ internal sealed partial class ManagerWindow
         // Revert the visual selection until confirmation is complete.
         RefreshPage();
         if (!Confirm(T("选择两款独立程序", "Select two standalone apps"),
-            T("先选择微信，再选择 Skydive.exe 或 SkydiveHelper.exe。请核对签名发布者。找不到独立程序时，请保留弹窗提醒。工具不会关闭 ChatGPT、Codex 或微信。",
-              "Choose WeChat first, then Skydive.exe or SkydiveHelper.exe. Verify both publishers. Keep reminders if there is no separate app. The guard never closes ChatGPT, Codex or WeChat."),
+            T("先选择微信，再选择 Skydive.exe 或 SkydiveHelper.exe。请核对签名发布者。工具不会关闭 ChatGPT、Codex 或微信。",
+              "Choose WeChat first, then Skydive.exe or SkydiveHelper.exe. Verify both publishers. The guard never closes ChatGPT, Codex or WeChat.") +
+              "\n\n" + HostReminderHelp,
             T("选择微信", "Choose WeChat"))) return;
         dialogOpen = true;
         try

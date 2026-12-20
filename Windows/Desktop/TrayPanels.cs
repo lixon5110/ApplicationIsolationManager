@@ -184,7 +184,7 @@ internal sealed class Reminder : Window
     public bool PreviewOnly { get; }
     public bool Masked { get; }
     public bool HostOnly { get; }
-    public Reminder(GuardSession model, bool preview, Action open)
+    public Reminder(GuardSession model, bool preview, Action<int> open)
     {
         PreviewOnly = preview;
         Masked = model.Options.Mask;
@@ -223,7 +223,8 @@ internal sealed class Reminder : Window
             actions.Children.Add(copy.Space(right: 8));
         }
         actions.Children.Add(Btn(T("知道了", "OK"), Close, "Primary").Id("Dismiss"));
-        var link = Btn(T("设置", "Settings"), () => { Close(); open(); }, "Link");
+        var link = Btn(T("设置", "Settings"), () => { Close(); open(HostOnly ? 3 : 0); }, "Link")
+            .Id("ReminderSettings");
         link.HorizontalAlignment = HorizontalAlignment.Left;
         content.Children.Add(Row(link, actions));
         content.Margin = new Thickness(18, 13, 17, 16);

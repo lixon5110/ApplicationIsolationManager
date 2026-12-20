@@ -254,7 +254,7 @@ internal sealed class DesktopHost : IDisposable
         if (disposed || preview && reminder?.PreviewOnly == false) return;
         CloseReminder();
         panel?.Hide();
-        var current = new Reminder(model, preview, () => Open(0));
+        var current = new Reminder(model, preview, Open);
         reminder = current;
         current.Closed += (_, _) => { if (reminder == current) reminder = null; };
         current.Show();
