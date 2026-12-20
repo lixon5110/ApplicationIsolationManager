@@ -12,6 +12,7 @@ try {
         throw 'Use -Hosted only on disposable GitHub runners.'
     }
     Get-CimInstance Win32_OperatingSystem | Select-Object Caption,Version,BuildNumber,OSArchitecture
+    Write-Host "OS architecture $([System.Runtime.InteropServices.RuntimeInformation]::OSArchitecture)"
     dotnet --version
     foreach ($project in 'Guard.CoreTests', 'Guard.WindowsTests') {
         $path = "Windows/Tests/$project.csproj"

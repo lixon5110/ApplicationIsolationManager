@@ -82,6 +82,7 @@ internal sealed class DesktopHost : IDisposable
     internal Reminder? CurrentReminder => reminder;
     internal ManagerWindow? Settings => manager;
     internal bool TrayVisible => tray.Visible;
+    internal Forms.ContextMenuStrip TrayMenu => menu;
 
     public DesktopHost(GuardSession model, LoginShortcut? shortcut = null)
     {
@@ -93,7 +94,12 @@ internal sealed class DesktopHost : IDisposable
         alert = ReadIcon("Attention.ico");
         tray = new Forms.NotifyIcon { ContextMenuStrip = menu };
         tray.MouseClick += (_, e) => { if (e.Button == Forms.MouseButtons.Left) TogglePanel(); };
-        menu.Opening += (_, _) => BuildMenu();
+        menu.Opening += (_, e) =>
+        {
+            // WinForms pre-cancels Opening on an initially empty context menu.
+            BuildMenu();
+            e.Cancel = menu.Items.Count == 0;
+        };
         model.Changed += Changed;
         model.Prompt += ShowReminder;
         model.Dismiss += CloseReminder;
@@ -153,7 +159,8 @@ internal sealed class DesktopHost : IDisposable
 
     private void BuildMenu()
     {
-        while (menu.Items.Count > 0) menu.Items[0].Dispose();
+        foreach (var item in menu.Items.Cast<Forms.ToolStripItem>().ToArray()) item.Dispose();
+        menu.Items.Clear();
         void Add(string text, Action action, bool isChecked = false)
         {
             var item = new Forms.ToolStripMenuItem(text) { Checked = isChecked };

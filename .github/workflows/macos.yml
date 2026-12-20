@@ -10,7 +10,7 @@ on:
         required: false
         type: choice
         default: all
-        options: [all, windows, macos]
+        options: [all, windows, arm, macos]
 
 permissions:
   contents: read
@@ -21,7 +21,7 @@ concurrency:
 
 jobs:
   windows:
-    if: github.event_name != 'workflow_dispatch' || inputs.platform != 'macos'
+    if: github.event_name != 'workflow_dispatch' || inputs.platform == 'windows' || inputs.platform == 'all'
     runs-on: windows-2025
     timeout-minutes: 12
     steps:
@@ -35,11 +35,9 @@ jobs:
         shell: pwsh
         run: ./Windows/Tools/Test.ps1 -Hosted
       - name: Build and verify both installer languages and the portable ZIP
-        if: hashFiles('Windows/README.en.md') != ''
         shell: pwsh
         run: ./Windows/Tools/Package.ps1 -TestInstall
       - name: Windows packages
-        if: hashFiles('Windows/README.en.md') != ''
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: windows-packages
@@ -56,8 +54,30 @@ jobs:
           path: Windows/out/Views/*.png
           if-no-files-found: warn
           retention-days: 7
+  windows-arm:
+    if: github.event_name == 'workflow_dispatch' && inputs.platform != 'macos'
+    runs-on: windows-11-arm
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          dotnet-version: '10.0.x'
+      - name: Test on Windows 11 Arm64
+        shell: pwsh
+        run: ./Windows/Tools/Test.ps1 -Hosted
+      - name: Windows 11 synthetic views
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: windows-arm-test-views
+          path: Windows/out/Views/*.png
+          if-no-files-found: warn
+          retention-days: 7
   verify:
-    if: github.event_name != 'workflow_dispatch' || inputs.platform != 'windows'
+    if: github.event_name != 'workflow_dispatch' || inputs.platform == 'macos' || inputs.platform == 'all'
     runs-on: macos-26
     timeout-minutes: 12
     steps:

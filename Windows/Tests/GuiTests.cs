@@ -83,8 +83,18 @@ internal static class GuiTests
         var text = Below(surface).OfType<TextBlock>().Where(t => t.IsVisible && t.Text.Length != 0).ToList();
         That(text.Count >= 3, name + " visible labels");
         var clipped = text.Where(t => t.ActualWidth < 1 || t.ActualHeight + 1 < t.FontSize).Select(t => t.Text).ToArray();
-        if (clipped.Length > 0) Console.WriteLine("Check dimensions in {0}: {1}", name, string.Join(", ", clipped));
+        That(clipped.Length == 0, name + " readable labels: " + string.Join(", ", clipped));
         var bitmap = new RenderTargetBitmap(w, h, 96 * scale, 96 * scale, PixelFormats.Pbgra32);
+        // DWM paints Mica outside the WPF tree. Render the same opaque rail that
+        // the app uses with transparency disabled, without touching the desktop.
+        if (window is ManagerWindow)
+        {
+            var backing = new DrawingVisual();
+            using (var context = backing.RenderOpen())
+                context.DrawRectangle((Brush)surface.FindResource("Rail"), null,
+                    new Rect(0, 0, w / scale, h / scale));
+            bitmap.Render(backing);
+        }
         bitmap.Render(surface);
         var encoder = new PngBitmapEncoder();
         encoder.Frames.Add(BitmapFrame.Create(bitmap));
@@ -137,6 +147,15 @@ internal static class GuiTests
                 host.Start(true);
                 Wait(() => model.Snapshot.Available);
                 That(host.TrayVisible && host.Settings == null, "background opens only a tray icon");
+                var menu = host.TrayMenu;
+                for (int i = 0; i < 2; ++i)
+                {
+                    menu.Show(new System.Drawing.Point(40, 40));
+                    Layout();
+                    That(menu.Visible && menu.Items.Count == 9, "context menu opens and refreshes");
+                    That(menu.Items[8].Text == (en ? "Quit guard" : "退出守护工具"), "localized quit menu");
+                    menu.Close();
+                }
                 host.TogglePanel();
                 var panel = host.Panel!;
                 Capture(panel, lang + "-tray-idle");
