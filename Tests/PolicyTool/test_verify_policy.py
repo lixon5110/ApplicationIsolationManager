@@ -1,3 +1,4 @@
+import os
 import subprocess
 import sys
 import tempfile
@@ -58,6 +59,31 @@ class PolicyFileTest(unittest.TestCase):
         for text in [ORDINARY + "[agents]\n", ORDINARY.replace("deny", "allow"),
                      STRICT.replace("allow", "deny")]:
             self.check(text, None, 1)
+
+    def test_size_limits_and_invalid_encoding(self):
+        large = ORDINARY + "#" + "x" * 1_048_576
+        self.check(large, None, 2)
+        self.check(ORDINARY, large, 2)
+        size = len(ORDINARY.encode("utf-8"))
+        self.check(ORDINARY, ORDINARY + " " * (1_048_576 - size), 0)
+
+    def test_unsafe_paths_and_corrupt_input_never_leak(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            fragment = root / "sample.toml"
+            fragment.write_text(ORDINARY)
+            link = root / "linked.toml"
+            link.symlink_to(fragment)
+            pipe = root / "pipe.toml"
+            os.mkfifo(pipe)
+            invalid = root / "UNRELATED_TEST_SECRET.toml"
+            invalid.write_bytes(b'\xffUNRELATED_TEST_SECRET')
+            for candidate in [root, pipe, link, invalid]:
+                command = [sys.executable, ROOT / "Scripts/verify_policy.py", fragment, "--config", candidate]
+                result = subprocess.run(command, capture_output=True, text=True, check=False, timeout=5)
+                self.assertEqual(result.returncode, 2)
+                self.assertNotIn("UNRELATED_TEST_SECRET", result.stdout + result.stderr)
+                self.assertNotIn(str(root), result.stdout + result.stderr)
 
 
 if __name__ == "__main__":

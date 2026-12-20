@@ -10,7 +10,8 @@ func captureTestWindow(_ window: NSWindow, name: String) throws {
           window.windowNumber > 0, window.isVisible, window.contentView != nil,
           ["rules", "rules-dark", "panel", "panel-conflict", "panel-private", "preferences-dark",
            "preferences", "export", "editor", "journal", "compact", "rules-solid",
-           "live", "live-conflict", "live-editor", "audit", "no-match"].contains(name) else { return }
+           "live", "live-conflict", "live-editor", "audit", "audit-conflict", "restore",
+           "no-match"].contains(name) else { return }
     let dir = URL(fileURLWithPath: #filePath)
         .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
         .appendingPathComponent("Artifacts/Views")

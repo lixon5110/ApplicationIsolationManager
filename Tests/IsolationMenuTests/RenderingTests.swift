@@ -90,6 +90,16 @@ final class RenderingTests: XCTestCase {
                                                          policy: model.policy))
         try await render(ManagerView(model: model, version: version), size: ManagerView.minimumSize,
                          name: "audit", manager: model)
+        let conflict = Data("computer_use.macos.bundle_ids.'com.tencent.xinWeChat'='allow'".utf8)
+        model.recordReview(ConfigurationCheck.assessment(conflict, policy: model.policy))
+        try await render(ManagerView(model: model, version: version), size: ManagerView.initialSize,
+                         name: "audit-conflict", manager: model)
+        var incoming = Policy()
+        try incoming.add(Rule("local.aim.New", .deny))
+        incoming.remove(Policy.exampleID)
+        let plan = RuleRestore(current: model.policy, proposed: RuleBackup(incoming))
+        try await render(RestoreSheet(model: model, plan: plan), name: "restore")
+        model.clearReview()
         try await render(RuleSheet(model: model, draft: RuleDraft()), name: "editor")
         try await render(RuleSheet(model: model, draft: RuleDraft(candidate: Policy.exampleID)),
                          name: "editor-duplicate")

@@ -1,7 +1,9 @@
 #!/usr/bin/env python3
 """Read-only comparison of an AIM export with local Computer Use settings."""
 import argparse
+import os
 import re
+import stat
 import sys
 from pathlib import Path
 
@@ -14,9 +16,24 @@ class InvalidPolicy(ValueError):
     pass
 
 
+def read_document(path):
+    """Match the native reader's 1 MiB cap and regular-file requirement."""
+    limit = 1_048_576
+    descriptor = os.open(path, os.O_RDONLY | os.O_NONBLOCK | os.O_NOFOLLOW | os.O_CLOEXEC)
+    with os.fdopen(descriptor, "rb") as stream:
+        before = os.fstat(stream.fileno())
+        if not stat.S_ISREG(before.st_mode) or before.st_size > limit:
+            raise ValueError
+        raw = stream.read(limit + 1)
+        after = path.lstat()
+        if (not os.path.samestat(before, after) or before.st_ctime_ns != after.st_ctime_ns
+                or len(raw) != before.st_size or len(raw) > limit):
+            raise ValueError
+    return tomllib.loads(raw.decode("utf-8"))
+
+
 def read_rules(path, *, fragment):
-    with path.open("rb") as stream:
-        config = tomllib.load(stream)
+    config = read_document(path)
     policy = config.get("computer_use")
     if not isinstance(policy, dict):
         raise InvalidPolicy("缺少 computer_use 表。")
@@ -73,7 +90,7 @@ def main():
         print(issue, file=sys.stderr)
         return 1
     except (OSError, ValueError, RecursionError):
-        print("文件无法读取或 TOML 格式错误，请检查重复表和重复键。", file=sys.stderr)
+        print("请选择不超过 1 MiB 的普通 TOML 文件，检查符号链接、重复表和重复键。", file=sys.stderr)
         return 2
     print("指定文件包含预期规则。" if args.config else "片段格式正确，尚未与配置比对。")
     print("仅核对文件内容，未验证客户端加载、策略优先级或 Skydive 行为。")
