@@ -65,9 +65,21 @@ shasum -a 256 ~/Downloads/SkydiveWeChatGuard-arm64.dmg
 3. 选择你信任的独立 `Skydive.app` 或 `SkydiveHelper.app`，核实应用标识、发布者和 Team ID 后确认。如果两者已经同时运行，确认后会立即尝试退出所选应用。
 4. 切回“弹窗提醒”或“仅查看”会清除绑定并停止新的退出请求。已发出的请求无法撤回。微信关闭后不会自动重启 Skydive。
 
+**看到“退出需检查”时，请手动停止控制并确认共享已结束。** 关闭弹窗不会清除这条状态。点菜单栏面板的“同时运行时”可查看原因。
+
 只看到 Codex 或 ChatGPT 宿主不会触发这项操作。工具不关闭微信和宿主，不强制终止进程。若 Skydive 集成在宿主内部、没有独立签名应用、未被系统列出或存在多个相同实例，请使用手动停止。短时间重启时 30 秒内不重复请求，避免循环退出。启动通知可能晚于第一帧或首个输入事件。
 
-![自动退出版的通用设置](Docs/Images/auto-settings.png)
+![自动退出版中已经启用自动退出](Docs/Images/auto-settings.png)
+
+图中为测试身份。请以自己核实的签名信息为准，不要照抄示例标识。
+
+<details>
+<summary>查看退出失败时的状态和提示</summary>
+
+![菜单栏保留退出需检查状态](Docs/Images/auto-failed.png)
+![通用设置显示失败原因](Docs/Images/auto-check.png)
+
+</details>
 
 ## 首次设置微信
 

@@ -24,7 +24,7 @@ default_app_access = "deny"
 
 ## 自动检查的复现方式
 
-在源码目录中运行下列命令。第一条适用于装有 Swift 6 的 Linux 或 macOS。第二条需要 Python 3.11 及以上。后三条面向 macOS 26 Apple Silicon 的图形会话。运行前退出已打开的 AIM 测试窗口。在自己的 Mac 上只运行一次实时测试即可，最后一条是 CI 用的短时启动检查。
+在源码目录中运行下列命令。第一条适用于装有 Swift 6 的 Linux 或 macOS。第二条需要 Python 3.11 及以上。后续命令面向 macOS 26 Apple Silicon 的图形会话。运行前退出旧版和测试窗口。短时启动检查会启动两版程序，请在无个人偏好与登录项的临时测试环境运行，先退出真实微信和 Skydive。
 
 ```sh
 swift test --disable-swift-testing --enable-code-coverage
@@ -32,6 +32,8 @@ python3 -m unittest discover -s Tests/PolicyTool -v
 Scripts/build-macos.sh
 AIM_LIVE_TESTS=1 swift test --disable-swift-testing --enable-code-coverage
 Scripts/smoke-macos.sh
+Scripts/make-dmg.sh
+python3 Scripts/verify-packages.py --artifacts Artifacts
 ```
 
 - 核心测试检查规则冲突、大小写、注入字符、存档版本损坏、排序、默认行为、严格模式、运行实例数、名称候选、前台切换、告警去重、日志上限、示例片段一致性和新文件写入。包含 2,004 条模拟应用记录的快照。该样本不代表系统吞吐量测量。
@@ -59,7 +61,7 @@ Scripts/smoke-macos.sh
 | U14 | 备份名单，更改拒绝项后恢复。取消一次，确认一次，撤销恢复，再尝试导入损坏的备份 | 预览能看见风险。未确认不写入。损坏文件不影响现有名单。恢复不导入退出绑定 |
 | U15 | 分别安装两个版本，切换简体中文、英文并重启 | 两个版本都有提醒，只有 AutoQuit 版能绑定。标准版不显示可直接启用的自动退出选项 |
 | U16 | 在无真实消息、无未保存任务的受控桌面验证两个启动顺序，再测试仅有宿主和同名非目标 | 共存首次提醒一次，普通宿主不触发。记下独立控制端是否可见，无法检测时标记未覆盖 |
-| U17 | 在 AutoQuit 版尝试选中不合格的应用，尝试取消确认。仅在确认发布者后绑定独立应用并受控验证 | 拒绝非目标身份。请求后需观察实际退出和共享状态。5 秒未确认、30 秒内再启动时均只能提醒 |
+| U17 | 在 AutoQuit 版尝试选择不合格的应用，尝试取消确认。核对证书发布者、可执行文件名、Bundle ID 和 Team ID 后绑定独立应用并受控验证 | 拒绝非目标身份。请求后检查实际退出和共享状态。5 秒未确认、30 秒内再启动时均只能提醒。关闭警告后面板仍显示“退出需检查”，通用页保留原因 |
 | U18 | 退出控制端后切回仅查看，检查偏好持久化并重启 | 绑定清除，无新的退出请求。之前已分发的请求无法撤回 |
 
 ## 真机验收矩阵

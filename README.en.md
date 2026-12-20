@@ -63,6 +63,8 @@ Click the menu bar icon → **On overlap** or open **General → WeChat and Skyd
 3. Pick the trusted standalone `Skydive.app` or `SkydiveHelper.app`. Verify the publisher, bundle ID and Team ID before confirming. If both apps are already open, the request can be sent immediately.
 4. Switching to **Show reminder** or **Monitor only** removes the binding and stops new requests. A request already sent cannot be withdrawn. Quitting WeChat never restarts Skydive.
 
+**If you see “Check quit status”, stop control manually and confirm sharing has ended.** Dismissing the alert leaves this status visible. Click **On overlap** in the menu bar panel to see the reason.
+
 A Codex or ChatGPT host alone will not trigger this action. The utility never closes WeChat or the host and never force-quits a process. Stop control manually if Skydive is integrated into a host, lacks an independently signed application, is invisible to macOS workspace monitoring, or has several matching instances. A 30-second limit prevents repeated quit requests during a rapid relaunch. The first frame or first input could precede a launch notification.
 
 ## Set up WeChat
@@ -98,9 +100,10 @@ A Codex or ChatGPT host alone will not trigger this action. The utility never cl
 | ⌘1 through ⌘4 | Apps, Config, Events, General. Use ⌘F to search, ⌘N to add and ⌘E to edit |
 
 <details>
-<summary>View the Apps window</summary>
+<summary>View Apps and General in the sandboxed edition</summary>
 
 ![Checking the installed WeChat bundle ID and local deny rule](Docs/Images/rules-en.png)
+![General settings for the sandboxed edition](Docs/Images/general-en.png)
 
 The images show synthetic apps on a hosted Mac with Reduce Transparency enabled.
 
