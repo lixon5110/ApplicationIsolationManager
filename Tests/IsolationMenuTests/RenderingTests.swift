@@ -4,6 +4,18 @@ import XCTest
 import IsolationCore
 @testable import IsolationMenu
 
+@MainActor
+final class TestDesktop {
+    var apps = [AppInfo(bundleID: "local.example.Desktop")]
+    var date = Date()
+    var sounds = 0
+
+    func model(_ preferences: UserDefaults) -> DesktopModel {
+        DesktopModel(preferences: preferences, readApps: { self.apps },
+                     now: { self.date }, playSound: { self.sounds += 1 })
+    }
+}
+
 /// Render only the test process's own views against synthetic app snapshots.
 final class RenderingTests: XCTestCase {
     @MainActor
@@ -14,10 +26,16 @@ final class RenderingTests: XCTestCase {
         let suite = "local.aim.RenderTests." + UUID().uuidString
         let settings = try XCTUnwrap(UserDefaults(suiteName: suite))
         defer { settings.removePersistentDomain(forName: suite) }
-        var apps = [AppInfo(bundleID: "local.example.Desktop")]
-        let model = DesktopModel(preferences: settings, readApps: { apps }, playSound: {})
+        let desktop = TestDesktop()
+        let model = desktop.model(settings)
+        let info = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+            .appendingPathComponent("Resources/Info.plist")
+        let data = try Data(contentsOf: info)
+        let plist = try PropertyListSerialization.propertyList(from: data, format: nil) as? [String: Any]
+        let version = try XCTUnwrap(plist?["CFBundleShortVersionString"] as? String)
         try await renderPanel(model, name: "panel")
-        apps += [
+        desktop.apps += [
             AppInfo(bundleID: Policy.exampleID, name: "微信", isActive: true),
             AppInfo(bundleID: "local.example.Control", name: "SkydiveHelper"),
             AppInfo(bundleID: "local.example.Host", name: "Codex")
@@ -30,6 +48,9 @@ final class RenderingTests: XCTestCase {
         model.mute(minutes: 15)
         try await renderPanel(model, name: "panel-private", dark: true)
         model.setMaskNames(false)
+        model.setGlass(false)
+        try await renderPanel(model, name: "panel-solid")
+        model.setGlass(true)
         XCTAssertTrue(model.addRule("local.aim.Control", role: .allow))
         XCTAssertTrue(model.addRule("local.example.Control", role: .observer))
         model.notice = nil
@@ -37,14 +58,17 @@ final class RenderingTests: XCTestCase {
         for page in ManagerPage.allCases {
             model.page = page
             for dark in [false, true] {
-                try await render(ManagerView(model: model), size: ManagerView.initialSize,
+                try await render(ManagerView(model: model, version: version), size: ManagerView.initialSize,
                                  name: page.rawValue + (dark ? "-dark" : ""), dark: dark)
             }
         }
         try await render(RuleSheet(model: model, original: nil, role: .deny) {},
                          name: "editor")
         model.page = .rules
-        try await render(ManagerView(model: model)
+        model.setGlass(false)
+        try await render(ManagerView(model: model, version: version), size: ManagerView.initialSize, name: "rules-solid")
+        model.setGlass(true)
+        try await render(ManagerView(model: model, version: version)
             .dynamicTypeSize(.accessibility3), size: ManagerView.minimumSize, name: "compact")
     }
 
@@ -56,7 +80,9 @@ final class RenderingTests: XCTestCase {
     @MainActor
     private func render<Content: View>(_ content: Content, size: NSSize? = nil, name: String,
                                       dark: Bool = false, checkPanel: Bool = false) async throws {
-        let view = NSHostingView(rootView: content.environment(\.colorScheme, dark ? .dark : .light))
+        // Provide a deterministic underlay where the real app uses the system popover.
+        let view = NSHostingView(rootView: content.background(Color(nsColor: .windowBackgroundColor))
+            .environment(\.colorScheme, dark ? .dark : .light))
         let expected = size ?? view.fittingSize
         if checkPanel {
             XCTAssertEqual(expected.width, QuickPanel.width, accuracy: 1)
@@ -70,7 +96,7 @@ final class RenderingTests: XCTestCase {
         window.appearance = NSAppearance(named: dark ? .darkAqua : .aqua)
         window.contentView = view
         window.setContentSize(expected)
-        window.orderFront(nil)
+        window.makeKeyAndOrderFront(nil)
         try await Task.sleep(for: .milliseconds(200))
         view.layoutSubtreeIfNeeded()
         XCTAssertEqual(view.bounds.width, expected.width, accuracy: 1, name)

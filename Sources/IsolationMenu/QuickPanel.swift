@@ -13,11 +13,7 @@ struct QuickPanel: View {
                 BrandMark().frame(width: 29, height: 29).padding(.trailing, 4)
                 Text("应用隔离助手").font(.headline)
                 Spacer()
-                SmallAction(symbol: model.maskNames ? "eye.slash.fill" : "eye",
-                            name: model.maskNames ? "显示面板应用名称" : "遮挡面板应用名称",
-                            selected: model.maskNames) { model.setMaskNames(!model.maskNames) }
-                SmallAction(symbol: "arrow.clockwise", name: "刷新状态") { model.refresh() }
-                SmallAction(symbol: "gearshape", name: "偏好设置") { open(.preferences) }
+                PanelToolbar(model: model) { open(.preferences) }
             }
             StatusBanner(status: model.status, session: model.session)
             if model.snapshot.conflict, let message = model.warning {
@@ -60,7 +56,8 @@ struct QuickPanel: View {
         .padding(.bottom, 11)
         .frame(width: Self.width)
         .fixedSize(horizontal: false, vertical: true)
-        .background(Ink.canvas)
+        .background { FloatingBackdrop() }
+        .modifier(AIMAppearance(preferred: model.preferGlass))
     }
 }
 

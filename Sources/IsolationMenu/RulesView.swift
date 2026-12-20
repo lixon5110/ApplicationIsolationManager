@@ -37,7 +37,7 @@ struct RulesView: View {
                 } label: {
                     Label("添加应用", systemImage: "plus")
                 }
-                .buttonStyle(PrimaryAction())
+                .modifier(ProminentAction())
                 .keyboardShortcut("n", modifiers: .command)
             }
             HStack(spacing: 12) {
@@ -188,10 +188,12 @@ struct RuleSheet: View {
                         if let result = model.chooseApp() { id = result }
                         else if let message = model.notice { error = message }
                     }
+                    .modifier(SecondaryAction())
                     Button("从运行列表选取") {
                         candidates = model.runningOptions()
                         selecting = true
                     }
+                    .modifier(SecondaryAction())
                     .popover(isPresented: $selecting) {
                         RunningList(candidates: candidates) { result in
                             id = result
@@ -207,7 +209,7 @@ struct RuleSheet: View {
             Separator()
             HStack {
                 Spacer()
-                Button("取消") { dismiss() }.keyboardShortcut(.cancelAction)
+                Button("取消") { dismiss() }.modifier(SecondaryAction()).keyboardShortcut(.cancelAction)
                 Button("保存") {
                     if model.addRule(id, role: role, replacing: original?.id) {
                         saved()
@@ -216,11 +218,14 @@ struct RuleSheet: View {
                         error = model.notice ?? "未保存，请检查输入。"
                     }
                 }
+                .modifier(ProminentAction())
                 .disabled(id.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
                 .keyboardShortcut(.defaultAction)
             }
         }
-        .padding(24).frame(width: 450).foregroundStyle(Ink.title).background(Ink.canvas)
+        .padding(24).frame(width: 450).foregroundStyle(Ink.title)
+        .background { FloatingBackdrop() }
+        .modifier(AIMAppearance(preferred: model.preferGlass))
     }
 }
 
@@ -257,6 +262,6 @@ private struct RunningList: View {
                 }
             }
         }
-        .frame(width: 340, height: 310).padding(13).background(Ink.canvas)
+        .frame(width: 340, height: 310).padding(13).background { FloatingBackdrop() }
     }
 }

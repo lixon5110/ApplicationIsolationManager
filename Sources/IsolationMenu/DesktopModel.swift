@@ -17,6 +17,7 @@ final class DesktopModel: ObservableObject {
     @Published private(set) var choices: [String] = []
     @Published private(set) var showStatusText: Bool
     @Published private(set) var maskNames: Bool
+    @Published private(set) var preferGlass: Bool
     @Published var page: ManagerPage = .rules
     @Published var notice: String?
 
@@ -39,6 +40,7 @@ final class DesktopModel: ObservableObject {
         self.playSound = playSound
         showStatusText = !preferences.bool(forKey: "menu.iconOnly")
         maskNames = preferences.bool(forKey: "menu.maskNames")
+        preferGlass = !preferences.bool(forKey: "appearance.solid")
         if let stored = preferences.object(forKey: storageKey) {
             if let data = stored as? Data, let restored = try? Policy(decoding: data) {
                 policy = restored
@@ -132,6 +134,11 @@ final class DesktopModel: ObservableObject {
     func setStatusText(_ enabled: Bool) {
         showStatusText = enabled
         preferences.set(!enabled, forKey: "menu.iconOnly")
+    }
+
+    func setGlass(_ enabled: Bool) {
+        preferGlass = enabled
+        preferences.set(!enabled, forKey: "appearance.solid")
     }
 
     func setSound(_ enabled: Bool) {

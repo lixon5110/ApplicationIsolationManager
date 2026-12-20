@@ -56,7 +56,7 @@ extension DesktopModel {
         if snapshot.conflict {
             if snapshot.hostOnly {
                 return .init(tone: .caution, short: "有宿主", headline: "目标与宿主共存",
-                             detail: "仅发现宿主，无法确认 Skydive 是否在操作。")
+                             detail: "仅发现宿主，无法确认控制端是否在操作。")
             }
             let front = snapshot.state == .targetInFront
             return .init(tone: .conflict, short: front ? "前台共存" : "共存",
@@ -76,7 +76,7 @@ extension DesktopModel {
                          detail: "尚未发现控制端，部分后台助手可能不可见。")
         case .agentOnly where snapshot.hostOnly:
             return .init(tone: .watching, short: "宿主", headline: "发现宿主应用",
-                         detail: "宿主正在运行，无法确认 Skydive 是否在操作。")
+                         detail: "宿主正在运行，无法确认控制端是否在操作。")
         case .agentOnly:
             return .init(tone: .watching, short: "控制端", headline: "发现控制端候选",
                          detail: "当前未发现目标应用。后台助手可能不可见。")

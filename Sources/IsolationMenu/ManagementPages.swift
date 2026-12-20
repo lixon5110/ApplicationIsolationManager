@@ -50,11 +50,11 @@ struct ExportView: View {
                     Button { model.exportPolicy() } label: {
                         Label("导出新文件…", systemImage: "square.and.arrow.up")
                     }
-                    .buttonStyle(PrimaryAction())
+                    .modifier(ProminentAction())
                     Button { model.copyPolicy() } label: {
-                        Label("复制片段", systemImage: "doc.on.doc").padding(7)
+                        Label("复制片段", systemImage: "doc.on.doc")
                     }
-                    .buttonStyle(UtilityStyle())
+                    .modifier(SecondaryAction()).controlSize(.large)
                     .help("把规则写入系统剪贴板，可能同步到其他设备")
                 }
             } else {
@@ -63,7 +63,7 @@ struct ExportView: View {
                                  caption: model.policy.identifiers(.deny).isEmpty
                                  ? "请先添加至少一个拒绝目标。" : "严格模式还需要至少一个允许例外。")
                     Button("前往应用名单") { model.page = .rules }
-                        .buttonStyle(PrimaryAction()).padding(.bottom, 20)
+                        .modifier(ProminentAction()).padding(.bottom, 20)
                 }.surface()
             }
             PrivacyNote(message: "请备份并手动合并到 config.toml。尚未确认 Skydive 的实时画面遵循此规则。",
@@ -93,6 +93,7 @@ struct JournalView: View {
                 Button { model.exportJournal(category) } label: {
                     Label("导出所选", systemImage: "square.and.arrow.up")
                 }
+                .modifier(SecondaryAction())
                 .help("导出当前筛选结果，不含应用名称和标识符")
                 .disabled(entries.isEmpty)
                 Button("清空全部") { confirming = true }.disabled(model.journal.entries.isEmpty)
@@ -133,6 +134,7 @@ struct JournalView: View {
 }
 
 struct OptionsView: View {
+    @Environment(\.aimGlass) private var glass
     @ObservedObject var model: DesktopModel
 
     private var loginText: String {
@@ -156,6 +158,12 @@ struct OptionsView: View {
                         Separator().padding(.leading, 48)
                         option("eye.slash", "遮挡面板名称", "用角色替代应用名称。管理窗口和导出内容仍显示真实标识符。",
                                value: model.maskNames, change: { model.setMaskNames($0) })
+                        Separator().padding(.leading, 48)
+                        option("drop.halffull", "液态玻璃", glass.systemRequiresSolid
+                               ? "系统已开启降低透明度或增强对比度，当前使用实色。"
+                               : "在面板工具栏、导航和主要按钮上使用系统玻璃材质。",
+                               value: glass.enabled, change: { model.setGlass($0) })
+                            .disabled(glass.systemRequiresSolid)
                     }.surface()
                     VStack(spacing: 0) {
                         option("bell", "共存提示音", "检测到共存、风险升级或目标切到前台时提醒。",
@@ -175,6 +183,7 @@ struct OptionsView: View {
                                change: { model.setLogin($0) })
                         HStack {
                             Button("打开登录项设置…") { SMAppService.openSystemSettingsLoginItems() }
+                                .modifier(SecondaryAction())
                             Spacer()
                         }
                         .padding(.leading, 48).padding(.bottom, 13)
@@ -182,6 +191,7 @@ struct OptionsView: View {
                     VStack(alignment: .leading, spacing: 10) {
                         PrivacyNote(message: "需要保密时，请先结束 Skydive 会话和共享。可在“隐私与安全性”中核对录屏和辅助功能授权。")
                         Button("打开系统设置…") { model.openSystemSettings() }
+                            .modifier(SecondaryAction())
                     }
                     .padding(14).surface()
                 }

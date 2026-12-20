@@ -8,6 +8,8 @@ struct ManagerView: View {
     static let initialSize = NSSize(width: 840, height: 582)
 
     @ObservedObject var model: DesktopModel
+    var version: String? = Bundle.main.bundleIdentifier == "local.aim.Manager"
+        ? Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String : nil
     @State private var showReset = false
 
     var body: some View {
@@ -61,6 +63,7 @@ struct ManagerView: View {
         }
         .frame(minWidth: Self.minimumSize.width, minHeight: Self.minimumSize.height)
         .foregroundStyle(Ink.title)
+        .modifier(AIMAppearance(preferred: model.preferGlass))
         .onAppear { model.refresh() }
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
             model.refresh()
@@ -73,35 +76,14 @@ struct ManagerView: View {
                 BrandMark().frame(width: 36, height: 36)
                 VStack(alignment: .leading, spacing: 2) {
                     Text("应用隔离助手").font(.headline)
-                    Text("v" + (Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "0.2"))
+                    Text(version.map { "v" + $0 } ?? "本机监测")
                         .font(.caption).foregroundStyle(Ink.subtle)
                 }
             }
             .padding(.horizontal, 5)
             .padding(.bottom, 23)
 
-            ForEach(ManagerPage.allCases) { page in
-                let active = page == model.page
-                Button {
-                    if !active { model.page = page; model.notice = nil }
-                } label: {
-                    HStack(spacing: 9) {
-                        Image(systemName: page.symbol)
-                            .frame(width: 20).accessibilityHidden(true)
-                        Text(page.title)
-                        Spacer()
-                        if page == .rules {
-                            Text("\(model.policy.rules.count)").font(.callout.monospacedDigit())
-                        }
-                    }
-                    .font(.body.weight(active ? .semibold : .medium))
-                    .padding(.horizontal, 11)
-                    .frame(height: 38)
-                    .contentShape(Rectangle())
-                }
-                .buttonStyle(UtilityStyle(tint: active ? Ink.teal : Ink.title, selected: active))
-                .accessibilityAddTraits(active ? .isSelected : [])
-            }
+            SidebarNavigation(model: model)
             Spacer()
             Separator()
             VStack(alignment: .leading, spacing: 7) {
@@ -117,7 +99,55 @@ struct ManagerView: View {
         .padding(.horizontal, 13)
         .padding(.vertical, 23)
         .frame(width: 182)
-        .background(Ink.sidebar)
+        .background { SidebarBackdrop() }
+    }
+}
+
+private struct SidebarNavigation: View {
+    @ObservedObject var model: DesktopModel
+    @Environment(\.aimGlass) private var glass
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Namespace private var selection
+
+    var body: some View {
+        GlassEffectContainer(spacing: 5) {
+            VStack(spacing: 6) {
+                ForEach(ManagerPage.allCases) { page in
+                    let active = page == model.page
+                    Button {
+                        guard !active else { return }
+                        model.page = page
+                        model.notice = nil
+                    } label: {
+                        HStack(spacing: 9) {
+                            Image(systemName: page.symbol)
+                                .frame(width: 20).accessibilityHidden(true)
+                            Text(page.title)
+                            Spacer()
+                            if page == .rules {
+                                Text("\(model.policy.rules.count)").font(.callout.monospacedDigit())
+                            }
+                        }
+                        .font(.body.weight(active ? .semibold : .medium))
+                        .padding(.horizontal, 12)
+                        .frame(height: 38)
+                        .contentShape(Capsule())
+                        .background {
+                            if active && glass.enabled {
+                                Capsule()
+                                    .fill(Ink.teal.opacity(0.055))
+                                    .glassEffect(.regular.tint(Ink.teal.opacity(0.12)).interactive(), in: Capsule())
+                                    .glassEffectID("page", in: selection)
+                            }
+                        }
+                    }
+                    .buttonStyle(UtilityStyle(tint: active ? Ink.teal : Ink.title,
+                                              selected: active && !glass.enabled))
+                    .accessibilityAddTraits(active ? .isSelected : [])
+                }
+            }
+        }
+        .animation(reduceMotion || !glass.enabled ? nil : .snappy(duration: 0.25), value: model.page)
     }
 }
 
