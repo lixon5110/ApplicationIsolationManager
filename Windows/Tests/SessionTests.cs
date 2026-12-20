@@ -42,6 +42,7 @@ internal static class SessionTests
         {
             DamageAndReset(Path.Combine(temp, "damage"));
             OverlapAndJournal(Path.Combine(temp, "overlap"));
+            HostHints(Path.Combine(temp, "hosts"));
             CancelScan(Path.Combine(temp, "scan"));
             CancelVerification(Path.Combine(temp, "verification"));
             AcceptedRequest(Path.Combine(temp, "accepted"));
@@ -157,6 +158,51 @@ internal static class SessionTests
              session.Entries.Skip(1).All(x => x.Kind == Event.Backup), "bounded, newest-first log");
         session.ClearLog();
         That(session.Entries.Count == 0 && session.Snapshot.Overlap, "clearing the log leaves the episode intact");
+    }
+
+    private static void HostHints(string root)
+    {
+        int hints = 0, normal = 0, calls = 0, sounds = 0, closed = 0;
+        var sample = Quiet;
+        using var session = new GuardSession(root, () => sample,
+            (_, _, _, _) => { calls++; return true; }, () => sounds++);
+        session.Prompt += _ => { if (session.HostCheck) ++hints; else ++normal; };
+        session.Dismiss += () => ++closed;
+        Finish(session.RefreshAsync());
+        That(hints == 0 && !session.HostCheck, "host fallback is off by default");
+        That(session.Save(session.Options with { HostReminders = true, Chime = true }), "opt in");
+        Finish(session.RefreshAsync());
+        Finish(session.RefreshAsync());
+        That(hints == 1 && normal == 0 && calls == 0 && sounds == 0 && session.Attention &&
+            session.HostCheck && !session.Snapshot.Overlap && session.OverlapDuration == TimeSpan.Zero &&
+            session.Entries.Count(e => e.Kind == Event.HostReminder) == 1, "host is a distinct, silent reminder");
+        sample = MonitorSnapshot.Unknown;
+        Finish(session.RefreshAsync());
+        sample = Quiet;
+        Finish(session.RefreshAsync());
+        That(hints == 1, "a transient scan failure does not repeat the host reminder");
+        sample = Both;
+        Finish(session.RefreshAsync());
+        That(hints == 1 && normal == 1 && sounds == 1 && !session.HostCheck && session.Snapshot.Overlap,
+            "standalone detection supersedes an earlier host hint");
+        sample = Quiet;
+        Finish(session.RefreshAsync());
+        That(hints == 1 && closed >= 1, "no second alert when the standalone app leaves a host running");
+        sample = Quiet with { HostSeen = false };
+        Finish(session.RefreshAsync());
+        sample = Quiet;
+        Finish(session.RefreshAsync());
+        That(hints == 2, "a new host session can prompt again");
+        That(session.Save(session.Options with { HostReminders = false }), "disable host hints");
+        That(!session.HostCheck && !session.Attention && closed >= 2, "disabling dismisses the hint");
+        foreach (var mode in new[] { GuardMode.Observe, GuardMode.AutoQuit })
+        {
+            That(session.Save(session.Options with { HostReminders = true, Mode = mode,
+                Binding = mode == GuardMode.AutoQuit ? Pair : null }), "change mode with saved preference");
+            Finish(session.RefreshAsync());
+            That(hints == 2 && normal == 1 && !session.HostCheck && calls == 0 && sounds == 1,
+                "host alone never authorizes a quit or overrides an alternative mode");
+        }
     }
 
     private static void CancelScan(string root)

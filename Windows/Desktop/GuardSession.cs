@@ -16,7 +16,7 @@ internal enum Event
 {
     Started, ScanError, Overlap, Ended, Reminder, Requested, Rejected, Timeout, CheckManually, Mode,
     BindingFailed, BadSettings, SaveError, Rules, Review, Invalidated, Startup, Backup, Restored, Undone,
-    FileError, ClipboardError, Muted, Unmuted, Paused
+    FileError, ClipboardError, Muted, Unmuted, Paused, HostReminder
 }
 
 internal sealed record Entry(DateTimeOffset At, Event Kind);
@@ -38,6 +38,7 @@ internal sealed class GuardSession : IDisposable
     private bool busy;
     private bool rescan;
     private bool resumeWarning;
+    private bool hostEpisode;
     private bool firstScan = true;
     private volatile bool stopped;
     private volatile bool suspended;
@@ -69,7 +70,10 @@ internal sealed class GuardSession : IDisposable
     private static bool NeedsAttention(GuardStatus status) => status is GuardStatus.Unavailable or GuardStatus.Unbound or GuardStatus.NoWindow
         or GuardStatus.Ambiguous or GuardStatus.Rejected or GuardStatus.Timeout or GuardStatus.Cooldown
         or GuardStatus.OtherController;
-    public bool Attention => Snapshot.Overlap || HasWarning || Damaged ||
+    private bool HostPair => Snapshot.Available && Options.HostReminders && Options.Mode == GuardMode.Remind &&
+                             Snapshot.HostSeen && Snapshot.Chats.Length != 0;
+    public bool HostCheck => HostPair && !Snapshot.Overlap;
+    public bool Attention => Snapshot.Overlap || HostCheck || HasWarning || Damaged ||
         Phase == ReviewPhase.Failed || (Review != null && !Review.Matches);
 
     public GuardSession(string directory, Func<MonitorSnapshot>? scan = null,
@@ -164,7 +168,15 @@ internal sealed class GuardSession : IDisposable
                 Add(Event.Ended);
                 Dismiss?.Invoke();
             }
-            if (next.Available && !next.Overlap && Status == GuardStatus.Unavailable) Dismiss?.Invoke();
+            if (next.Available)
+            {
+                // Hosts are an optional, separate hint. They cannot invent a
+                // controller, trigger a quit or start the real overlap timer.
+                if (!next.Overlap && !HostCheck && (hostEpisode || Status == GuardStatus.Unavailable))
+                    Dismiss?.Invoke();
+                if (HostCheck && (!hostEpisode || resumeWarning)) update = update with { ShowPrompt = true };
+                hostEpisode = HostPair;
+            }
             if (next.Available && resumeWarning)
             {
                 resumeWarning = false;
@@ -226,7 +238,7 @@ internal sealed class GuardSession : IDisposable
         }
         if (update.ShowPrompt)
         {
-            Add(Event.Reminder);
+            Add(HostCheck ? Event.HostReminder : Event.Reminder);
             Prompt?.Invoke(false);
         }
     }
@@ -267,6 +279,7 @@ internal sealed class GuardSession : IDisposable
             return false;
         }
         bool behavior = next.Mode != Options.Mode || next.Binding != Options.Binding;
+        bool changeHosts = Options.HostReminders != next.HostReminders;
         // Invalidate ongoing signature verification before saving a user's opt-out.
         if (behavior) Interlocked.Increment(ref revision);
         try { LocalFiles.SaveSettings(directory, next); }
@@ -288,6 +301,11 @@ internal sealed class GuardSession : IDisposable
         MaskSessionOnly = false;
         Theme.Language(next.Language);
         Damaged = false;
+        if (changeHosts || behavior)
+        {
+            if (hostEpisode && !Snapshot.Overlap) Dismiss?.Invoke();
+            hostEpisode = false;
+        }
         if (!next.Chime) muteUntil = null;
         if (behavior)
         {
@@ -303,7 +321,7 @@ internal sealed class GuardSession : IDisposable
             Add(Event.Rules);
         }
         Changed?.Invoke(rules ? Change.Policy : Change.Options);
-        if (behavior)
+        if (behavior || changeHosts && Options.Mode == GuardMode.Remind)
         {
             if (busy) rescan = true;
             else if (timer.IsEnabled) Refresh();

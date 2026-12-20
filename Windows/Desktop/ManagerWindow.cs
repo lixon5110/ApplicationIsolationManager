@@ -228,7 +228,7 @@ internal sealed partial class ManagerWindow : Window
     private void UpdatePresence()
     {
         headline.Text = Words.Summary(model);
-        Tint(headline, model.HasWarning || model.Damaged ? "Warn" : "Ink");
+        Tint(headline, model.HasWarning || model.HostCheck || model.Damaged ? "Warn" : "Ink");
         detail.Text = Words.Detail(model);
         Tint(detail, model.HasWarning && model.Snapshot.Overlap ? "Warn" : "Muted");
         chat.Update(model.Snapshot);

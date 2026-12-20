@@ -146,7 +146,7 @@ internal sealed class TrayPanel : Window
         maskNotice.Visibility = model.MaskSessionOnly ? Visibility.Visible : Visibility.Collapsed;
         headline.Text = Words.Summary(model, mask);
         AutomationProperties.SetLiveSetting(headline, AutomationLiveSetting.Polite);
-        Tint(headline, model.Snapshot.Overlap || model.HasWarning || model.Damaged ? "Warn" : "Ink");
+        Tint(headline, model.Snapshot.Overlap || model.HostCheck || model.HasWarning || model.Damaged ? "Warn" : "Ink");
         detail.Text = Words.Detail(model, mask);
         chat.Update(model.Snapshot, mask);
         controller.Update(model.Snapshot, mask);
@@ -183,10 +183,12 @@ internal sealed class Reminder : Window
 {
     public bool PreviewOnly { get; }
     public bool Masked { get; }
+    public bool HostOnly { get; }
     public Reminder(GuardSession model, bool preview, Action open)
     {
         PreviewOnly = preview;
         Masked = model.Options.Mask;
+        HostOnly = !preview && model.HostCheck;
         WindowDefaults(this, true);
         ShowActivated = false;
         Topmost = true;
@@ -194,13 +196,15 @@ internal sealed class Reminder : Window
         Width = 404;
         MaxHeight = Math.Max(240, SystemParameters.WorkArea.Height - 24);
         SizeToContent = SizeToContent.Height;
-        Title = Masked ? T("请勿操作敏感应用", "Don’t control sensitive apps") : Words.InstructionTitle;
+        Title = HostOnly ? Words.CheckHost(Masked) :
+            Masked ? T("请勿操作敏感应用", "Don’t control sensitive apps") : Words.InstructionTitle;
         var head = Row(Row(Glyph("alert", 21, "Warn").Space(right: 10), Text(Title, 17, "Ink", true), true),
             Symbol("close", T("关闭提醒", "Dismiss reminder"), Close));
         var content = Stack(head);
         if (preview) content.Children.Add(Small(T("预览提醒，不会请求退出。", "Preview only. No quit request.")).Space(4));
         else if (model.HasWarning) content.Children.Add(Text(Words.Reason(model.Status), 13, "Warn", true).Space(5));
-        var note = Text(Masked ? T("请停止控制，并确认语音和共享已结束。", "Stop control. Check that voice and sharing have ended.")
+        var note = Text(HostOnly ? Words.HostNotice(Masked) :
+            Masked ? T("请停止控制，并确认语音和共享已结束。", "Stop control. Check that voice and sharing have ended.")
             : Words.Instruction, 14);
         content.Children.Add(note.Space(10, 9));
         var local = Small(T("本机提醒，未发送给 Skydive。", "Local reminder. Nothing was sent to Skydive."));

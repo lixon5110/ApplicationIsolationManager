@@ -28,7 +28,7 @@
 
 | 编号 | 操作 | 验收要点 |
 |---|---|---|
-| W1 | 仅启动微信和宿主，再分别先开微信、先开独立控制端 | 宿主不会触发退出。默认每轮共存提醒一次。没有独立候选时记为“未覆盖”。 |
+| W1 | 先仅启动微信和宿主，切换可选宿主提醒，再分别先开微信、先开独立控制端 | 宿主不会触发退出。仅在弹窗模式且开启宿主提醒时，提示手动核实内置控制状态。独立程序默认每轮共存提醒一次。没有独立候选时记为“未覆盖”。 |
 | W2 | 预览提醒，关闭弹窗，切到仅观察，再重启守护工具 | 预览与观察不执行退出，弹窗不应打断当前输入。确认所选模式。 |
 | W3 | 无未保存工作时，核实双方发布者，手动绑定后测试共存 | 只有已选控制端收到关闭请求。分别确认进程退出、监听和共享结束。关闭窗口后留在托盘不算退出。 |
 | W4 | 测试无可用主窗口、多个候选窗口、更新后身份变化和快速重启 | 无法唯一核验时手动停止。不得误关其他实例、反复关闭或提升权限。 |
@@ -51,7 +51,7 @@ The following checks still need to be run with the actual vendor apps. Use a non
 
 | ID | Action | What to verify |
 |---|---|---|
-| W1 | Start WeChat and the host alone, then test both launch orders with a standalone controller. | No host quit. One default reminder per overlap. Record unavailable standalone processes as untested. |
+| W1 | Start WeChat with a host alone, toggle host reminders, then test both launch orders with a standalone controller. | No host quit. Only the optional hint in reminder mode should ask you to check the host. One default reminder per standalone overlap. Record unavailable standalone processes as untested. |
 | W2 | Preview and dismiss a reminder, select observation only and relaunch the utility. | No quit from preview or observation. Check keyboard focus and saved mode. |
 | W3 | Save work and verify both publishers before binding. Start both apps. | Only the selected controller receives the request. Check process exit, listening and sharing separately. A minimized window is insufficient. |
 | W4 | Check a missing main window, ambiguous instances, updated files and rapid relaunch. | Unverified identity calls for manual intervention. No wrong-target close, retry loop or elevation. |

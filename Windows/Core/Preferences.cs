@@ -11,6 +11,7 @@ public sealed record Preferences(GuardMode Mode, PairBinding? Binding, bool Mask
                                  string Language, bool Strict, AppRule[] Rules)
 {
     public static Preferences Default => new(GuardMode.Remind, null, false, false, "system", false, Array.Empty<AppRule>());
+    public bool HostReminders { get; init; }
 
     public bool Valid => (Mode == GuardMode.AutoQuit ? Binding?.Valid == true :
             (Mode == GuardMode.Observe || Mode == GuardMode.Remind) && Binding == null)
@@ -38,7 +39,8 @@ public static class PreferenceCodec
         if (!p.Valid) throw new InvalidDataException();
         var root = backup ? new XElement("guard-rules", A("version", "1"), List(p)) :
             new XElement("guard", A("version", "1"), A("mode", p.Mode.ToString()),
-                A("mask", p.Mask), A("chime", p.Chime), A("language", p.Language), List(p),
+                A("mask", p.Mask), A("chime", p.Chime), A("language", p.Language),
+                A("hostReminders", p.HostReminders), List(p),
                 p.Binding is null ? null : FileElement("chat", p.Binding.Chat),
                 p.Binding is null ? null : FileElement("controller", p.Binding.Controller));
         var bytes = new UTF8Encoding(false, true).GetBytes(root.ToString());
@@ -92,7 +94,9 @@ public static class PreferenceCodec
         }
         using var cursor = XmlReader.Create(new StringReader(xml), limits);
         var root = XElement.Load(cursor);
-        Shape(root, backup ? "guard-rules" : "guard", backup ? "version" : "version mode mask chime language");
+        bool hasHostSetting = !backup && root.Attribute("hostReminders") != null;
+        Shape(root, backup ? "guard-rules" : "guard", backup ? "version" :
+            "version mode mask chime language" + (hasHostSetting ? " hostReminders" : ""));
         Require(Get(root, "version") == "1");
         var nodes = root.Elements().ToArray();
         Require(nodes.Length >= 1);
@@ -112,6 +116,7 @@ public static class PreferenceCodec
             prefs = prefs with
             {
                 Mode = mode, Mask = Flag(root, "mask"), Chime = Flag(root, "chime"), Language = Get(root, "language"),
+                HostReminders = hasHostSetting && Flag(root, "hostReminders"),
                 Binding = mode == GuardMode.AutoQuit ? new PairBinding(ReadFile(nodes[1], "chat"),
                                                                        ReadFile(nodes[2], "controller")) : null
             };

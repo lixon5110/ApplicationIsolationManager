@@ -7,6 +7,13 @@ internal static class Words
 {
     public static string TemporaryMask => T("设置未能保存，名称遮挡仅在本次运行生效。",
         "Couldn’t save settings. Names are masked for this session only.");
+    public static string CheckHost(bool masked) => masked ? T("请确认控制状态", "Check control status")
+        : T("请确认 Skydive 状态", "Check Skydive status");
+    public static string HostNotice(bool masked) => masked
+        ? T("检测到敏感应用和宿主。无法判断控制是否开启，请手动确认。",
+            "The private app and a host are open. Check manually whether control is active.")
+        : T("微信与 ChatGPT 或 Codex 同时运行。无法判断内置 Skydive 是否开启，请手动确认控制和共享已停止。",
+            "WeChat and a ChatGPT or Codex host are open. Skydive activity is unknown. Check that control and sharing have stopped.");
     public static string InstructionTitle => T("Skydive，请勿操作微信", "Skydive, don’t control WeChat");
     public static string Instruction => T("不要读取微信内容、点击微信窗口、输入文字或发送消息。遇到微信，请停下并等我确认。",
         "Do not read WeChat, click its windows, type into it or send messages. If you encounter WeChat, stop and wait for my confirmation.");
@@ -34,6 +41,7 @@ internal static class Words
         var data = model.Snapshot;
         if (model.Damaged) return T("设置需要恢复", "Settings need attention");
         if (!data.Available) return T("未能确认运行状态", "Status unavailable");
+        if (model.HostCheck) return CheckHost(mask);
         if (data.Overlap)
         {
             if (model.HasWarning) return T("退出需检查", "Check quit status");
@@ -54,6 +62,7 @@ internal static class Words
         if (model.Damaged) return T("原设置无法读取，已停用自动退出。请在偏好设置中重置。",
             "Settings could not be read. Auto Quit is off. Reset under Settings.");
         if (!data.Available) return T("暂时无法读取应用列表，请手动确认。", "Can’t read the app list. Check manually.");
+        if (model.HostCheck) return HostNotice(mask);
         if (data.Overlap)
         {
             if (model.HasWarning) return Reason(model.Status);
@@ -105,6 +114,7 @@ internal static class Words
         Event.Overlap => T("检测到同时运行", "Overlap detected"),
         Event.Ended => T("未再观察到同时运行", "Overlap no longer observed"),
         Event.Reminder => T("已弹出本机提醒", "Local reminder shown"),
+        Event.HostReminder => T("已提醒手动检查宿主状态", "Host status check suggested"),
         Event.Requested => T("已请求正常退出", "Normal quit requested"),
         Event.Rejected => T("身份核对或退出请求失败", "Verification or quit request failed"),
         Event.Timeout => T("退出尚未确认", "Quit still unconfirmed"),

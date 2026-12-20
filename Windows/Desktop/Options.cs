@@ -62,6 +62,12 @@ internal sealed partial class ManagerWindow
             switches.Children.Add(mute.Space(0, 5, 0, 7));
         }
         switches.Children.Add(Divider(14));
+        switches.Children.Add(Switch(T("微信与 ChatGPT 或 Codex 同时运行时也提醒",
+            "Include ChatGPT and Codex in reminders"),
+            T("仅弹窗模式生效。无法判断内置 Skydive 是否开启，可能误报。不会关闭宿主。",
+                "Only in reminder mode. Built-in Skydive may be inactive. Hosts are never closed."),
+            p.HostReminders, yes => Save(model.Options with { HostReminders = yes })).Id("HostReminders"));
+        switches.Children.Add(Divider(14));
         switches.Children.Add(mask);
         root.Children.Add(Surface(switches).Space(15));
         root.Children.Add(H2(T("语言", "Language")));

@@ -17,6 +17,8 @@ When WeChat and a standalone Skydive process run together, a reminder appears on
 4. Close the main window to leave the guard in the system tray. Click the icon to see status. Right-click for settings, mute and quit. If the icon is hidden, expand the tray or launch the app again to reopen the same window.
 5. Under **Settings**, choose a language and configure sign-in, sound and name masking. **Open at sign-in** starts in the tray. Ctrl+1 to Ctrl+4 switch pages. Esc hides the main window.
 
+**If the tray says “Host only”**, select **Show reminder**, then turn on **Settings → Include ChatGPT and Codex in reminders**. With WeChat and either host running, look for “Check Skydive status”. This optional hint is off by default. It asks you to check manually and may appear even if Skydive is inactive. It never starts the overlap timer, sends instructions, closes a host or authorizes a quit. Detecting a standalone controller can still trigger a separate reminder.
+
 **The installer and application have no publisher signature.** Windows may show an unknown publisher or SmartScreen warning. Keep system protections enabled. You can build from source below. Use a trusted local directory and keep the original DLLs. This independent project has no affiliation with OpenAI, Tencent or Microsoft.
 
 In PowerShell, compare the result below with the matching filename in `SHA256SUMS.txt` for [the same release](https://github.com/lixon5110/ApplicationIsolationManager/releases/tag/v0.4.0). Change the filename for the ZIP. Stop if they differ. Checksums verify file integrity only.
@@ -42,7 +44,7 @@ Get-FileHash "$HOME\Downloads\SkydiveWeChatGuard-Windows-Setup.exe" -Algorithm S
 3. If you see **Check quit status**, check control and sharing manually. Unverified identities, ambiguous instances, missing main windows and failed requests lead to a reminder. You also get a reminder if the process remains after 5 seconds. It may have minimized to the tray. A 30-second cooldown prevents repeated requests after a restart.
 4. After an update changes either file, check the binding again. Selecting **Show reminder** or **Monitor only** clears both bindings. A sent request cannot be recalled. Closing WeChat never restarts Skydive.
 
-**If only ChatGPT or Codex is detected**, the guard leaves the host open and cannot confirm whether embedded Skydive is active. Auto Quit cannot handle a host-only installation. Polling about every 1.2 seconds can miss the first captured frame or input.
+**Auto Quit cannot handle a host-only installation.** Consider the optional host hint above. Polling about every 1.2 seconds can miss the first captured frame or input.
 
 ## Add a Computer Use denial for WeChat
 
@@ -68,6 +70,7 @@ The examples use fictional identities. Replace them with verified values. A matc
 - Preferences live in `%LOCALAPPDATA%\SkydiveWeChatGuard\preferences.xml`. Auto Quit stores paths, signature information and SHA-256 hashes. Verification uses local trust and cached data. It cannot replace an online revocation check. The guard reads no chats or window contents. It has no network uploads, privileged services, drivers or input hooks.
 - **Settings → Rule backups** exports only rules and strict mode. Preview the changes when restoring. Undo is available until the next rule edit or exit. Backups cannot authorize Auto Quit or add a startup item.
 - The last 100 events stay in memory. CSV exports contain only UTC timestamps and event types. Protect or delete files you export.
+- Locking or suspending the session hides reminders. A pending reminder can reappear after a fresh check. If saving fails while you turn on masking, names stay masked for this session. Check the setting again after a restart.
 - Before upgrading or removing the guard, turn off **Open at sign-in** and quit from the tray. Uninstall through Settings → Apps → Installed apps, or remove the extracted folder for the portable edition. Delete the preferences directory above to clear settings. Restore your own backup to undo any manual client configuration.
 
 ## Build and check

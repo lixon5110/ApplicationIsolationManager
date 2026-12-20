@@ -246,8 +246,22 @@ internal static class GuiTests
                 scenario = scenario with { Chats = new[] { chat }, HostSeen = true };
                 Wait(() => model.Snapshot.Chats.Length == 1);
                 That(host.CurrentReminder == null, "generic host cannot trigger Skydive action");
+                host.Open(3);
+                Click(main, "HostReminders");
+                Wait(() => host.CurrentReminder?.HostOnly == true);
+                var hint = host.CurrentReminder!;
+                That(!hint.IsActive && hint.Title == Words.CheckHost(false) && !model.Snapshot.Overlap,
+                    "host reminder states uncertainty and does not activate");
+                Capture(hint, lang + "-host");
+                Click(main, "Mask");
+                var maskedHint = host.CurrentReminder!;
+                That(maskedHint.Masked && maskedHint.HostOnly && Find(maskedHint, "CopyInstruction") == null &&
+                    !Below(maskedHint).OfType<TextBlock>().Any(t => new[] { "Skydive", "ChatGPT", "Codex", "WeChat", "微信" }
+                    .Any(t.Text.Contains)), "host notices respect privacy masking");
+                Click(main, "Mask");
+                host.Open(0);
                 scenario = scenario with { Controllers = new[] { controller } };
-                Wait(() => host.CurrentReminder != null);
+                Wait(() => host.CurrentReminder?.HostOnly == false);
                 var prompt = host.CurrentReminder!;
                 That(!prompt.ShowActivated && !prompt.IsActive && !prompt.ShowInTaskbar &&
                     (GetWindowLongW(new WindowInteropHelper(prompt).Handle, -20) & 0x08000000) != 0,

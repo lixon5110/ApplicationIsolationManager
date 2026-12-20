@@ -26,7 +26,7 @@ internal static class SettingsTests
             Check.That(!(chat with { Path = path }).ValidFor(AppRole.Chat), "reject ambiguous paths");
         Check.That(!(controller with { Digest = "not a digest" }).ValidFor(AppRole.Controller), "invalid digest");
         Check.That(!(controller with { OriginalName = "Codex.exe" }).ValidFor(AppRole.Controller), "renamed host");
-        var p = Preferences.Default with { Mode = GuardMode.AutoQuit, Binding = pair, Mask = true,
+        var p = Preferences.Default with { Mode = GuardMode.AutoQuit, Binding = pair, Mask = true, HostReminders = true,
             Chime = true, Strict = true, Language = "en", Rules = new[]
             {
                 AppRule.FromFile(chat), AppRule.Packaged("Example.Sample_publisher!App", false)
@@ -36,12 +36,16 @@ internal static class SettingsTests
         byte[] data = PreferenceCodec.Encode(p);
         Preferences restored = PreferenceCodec.Decode(data);
         Check.That(restored with { Rules = p.Rules } == p && restored.Rules.SequenceEqual(p.Rules), "settings roundtrip");
+        var legacy = Encoding.UTF8.GetString(data).Replace(" hostReminders=\"true\"", "");
+        Check.That(!PreferenceCodec.Decode(Encoding.UTF8.GetBytes(legacy)).HostReminders &&
+                   !Preferences.Default.HostReminders, "no implicit host reminders on startup or upgrade");
         var limited = PreferenceCodec.Encode(p, true);
         Check.That(!Encoding.UTF8.GetString(limited).Contains("Skydive") &&
                    !Encoding.UTF8.GetString(limited).Contains("Local Apps"), "no binding or paths in backup");
         var backup = PreferenceCodec.Decode(limited, true);
         Check.That(backup.Mode == GuardMode.Remind && backup.Binding == null &&
-                   !backup.Mask && !backup.Chime && backup.Rules.SequenceEqual(p.Rules) && backup.Strict, "rules only");
+                   !backup.Mask && !backup.Chime && !backup.HostReminders && backup.Rules.SequenceEqual(p.Rules) &&
+                   backup.Strict, "rules only");
         Check.Throws<InvalidDataException>(() => PreferenceCodec.Decode(data, true), "settings cannot be imported");
         Check.Throws<InvalidDataException>(() => PreferenceCodec.Decode(limited), "backup cannot be used as preferences");
         Check.Throws<InvalidDataException>(() => PreferenceCodec.Encode(p with { Binding = null }), "consent required");
@@ -59,6 +63,7 @@ internal static class SettingsTests
             Check.Throws<InvalidDataException>(() => PreferenceCodec.Decode(changed), "changed " + from);
         }
         Alter("AutoQuit", "2");
+        Alter("hostReminders=\"true\"", "hostReminders=\"1\"");
         Alter("version=\"1\"", "version=\"7\"");
         Alter("SkydiveHelper.exe", "Codex.exe");
         Alter("strict=\"true\"", "strict=\"yes\"");
