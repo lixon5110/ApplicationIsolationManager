@@ -28,10 +28,10 @@ private struct Fixture: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 15) {
-            Label(control ? "允许对照" : "拒绝目标", systemImage: "testtube.2")
+            Label(control ? String(localized: "允许对照") : String(localized: "拒绝目标"), systemImage: "testtube.2")
                 .font(.title2.bold())
                 .foregroundStyle(control ? Color.blue : Color.orange)
-            Text(Bundle.main.bundleIdentifier ?? "请运行打包后的 .app")
+            Text(Bundle.main.bundleIdentifier ?? String(localized: "请运行打包后的 .app"))
                 .font(.system(.body, design: .monospaced))
             Divider()
             // Keep the reference string out of the accessibility tree.
@@ -44,22 +44,22 @@ private struct Fixture: View {
                 .accessibilityLabel(Text(verbatim: "AX " + hidden))
             HStack {
                 Button("测试点击") { clicks += 1 }
-                Text("本地计数  \(clicks)").monospacedDigit()
+                Text(String(localized: "本地计数  \(clicks)")).monospacedDigit()
             }
             TextField("仅输入 AIM-TEST，不要输入真实信息", text: $typed)
                 .textFieldStyle(.roundedBorder)
                 .onChange(of: typed) { _, next in
                     if next.count > 32 { typed = String(next.prefix(32)) }
                 }
-            Text(typed == "AIM-TEST" ? "收到测试输入" : "无发送功能，不写入文件")
+            Text(typed == "AIM-TEST" ? String(localized: "收到测试输入") : String(localized: "无发送功能，不写入文件"))
                 .foregroundStyle(.secondary)
             Divider()
             if reveal {
-                Text(verbatim: "核对 AX  " + hidden)
+                Text(verbatim: String(localized: "核对 AX  ") + hidden)
                     .font(.system(.title3, design: .monospaced))
             }
             HStack {
-                Button(reveal ? "隐藏核对值" : "停止会话后核对 AX") { reveal.toggle() }
+                Button(reveal ? String(localized: "隐藏核对值") : String(localized: "停止会话后核对 AX")) { reveal.toggle() }
                 Spacer()
                 Button("重置本轮") {
                     visual = Self.newCode()

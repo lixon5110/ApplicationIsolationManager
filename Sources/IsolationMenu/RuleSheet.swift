@@ -10,6 +10,7 @@ struct RuleSheet: View {
     @State private var error: String?
     @State private var selecting = false
     @State private var discard = false
+    @State private var confirmDenialChange = false
     @State private var candidates: [RunningChoice] = []
     @FocusState private var focused: Bool
 
@@ -21,18 +22,26 @@ struct RuleSheet: View {
     }
 
     private var dirty: Bool { id != draft.initialID || role != draft.role }
+    private func saveRule() {
+        if model.addRule(id, role: role, replacing: draft.original?.id) {
+            dismiss()
+        } else {
+            error = model.notice ?? String(localized: "未保存，请核对输入。")
+        }
+    }
+
     private var validation: RuleDraft.Validation { draft.validate(id, role: role, against: model.policy) }
     private var explanation: String {
         switch role {
-        case .deny: "与控制端同时运行时提醒。配置片段将明确拒绝此应用。"
-        case .allow: "只在严格模式下导出。控制端仍须通过其他审批。"
-        case .observer: "用于识别控制端。不写入 Computer Use 配置。"
+        case .deny: String(localized: "与控制端同时运行时提醒。配置片段将明确拒绝此应用。")
+        case .allow: String(localized: "只在严格模式下导出。控制端仍须通过其他审批。")
+        case .observer: String(localized: "用于识别控制端。不写入 Computer Use 配置。")
         }
     }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
-            Text(draft.original == nil ? "添加应用" : "编辑规则")
+            Text(draft.original == nil ? String(localized: "添加应用") : String(localized: "编辑规则"))
                 .font(.title2.weight(.semibold))
             HStack {
                 Button("选择应用…") {
@@ -61,14 +70,14 @@ struct RuleSheet: View {
                     .accessibilityLabel("应用标识符")
                     .onChange(of: id) { _, _ in error = nil }
                 if let original = draft.original, id != original.id {
-                    SupportingText(text: "保存后将替换 \(original.id)。", warning: true)
+                    SupportingText(text: String(localized: "保存后将替换\(original.id)。"), warning: true)
                 }
                 if let error {
                     SupportingText(text: error, warning: true)
                 } else if validation == .invalid {
-                    SupportingText(text: "请填写完整标识符，例如 com.example.App。", warning: true)
+                    SupportingText(text: String(localized: "请填写完整标识符，例如 com.example.App。"), warning: true)
                 } else if validation == .duplicate {
-                    SupportingText(text: "名单中已有这个标识符，请编辑现有规则。", warning: true)
+                    SupportingText(text: String(localized: "名单中已有这个标识符，请编辑现有规则。"), warning: true)
                 }
             }
             VStack(alignment: .leading, spacing: 8) {
@@ -79,7 +88,7 @@ struct RuleSheet: View {
                 .onChange(of: role) { _, _ in error = nil }
                 SupportingText(text: explanation)
                 if role != .deny, draft.original?.role == .deny || id == Policy.exampleID {
-                    SupportingText(text: "改变类别后，导出的配置将不再拒绝此应用。", warning: true)
+                    SupportingText(text: String(localized: "改变类别后，导出的配置将不再拒绝此应用。"), warning: true)
                 }
             }
             HStack(spacing: 8) {
@@ -92,16 +101,23 @@ struct RuleSheet: View {
                     Button("放弃修改", role: .destructive) { dismiss() }
                     Button("继续编辑", role: .cancel) {}
                 }
-                Button(draft.original == nil ? "添加" : "保存") {
-                    if model.addRule(id, role: role, replacing: draft.original?.id) {
-                        dismiss()
+                Button(draft.original == nil ? String(localized: "添加") : String(localized: "保存")) {
+                    if draft.dropsDenial(id, role: role) {
+                        confirmDenialChange = true
                     } else {
-                        error = model.notice ?? "未保存，请核对输入。"
+                        saveRule()
                     }
                 }
                 .modifier(ProminentAction())
                 .disabled(validation != .ready)
                 .keyboardShortcut(.defaultAction)
+                .confirmationDialog("移除这条拒绝规则？", isPresented: $confirmDenialChange,
+                                    titleVisibility: .visible) {
+                    Button("确认更改", role: .destructive) { saveRule() }
+                    Button("继续编辑", role: .cancel) {}
+                } message: {
+                    Text("保存后，旧标识符将不再被明确拒绝。已合并的配置不会自动更新。")
+                }
             }
         }
         .padding(24).frame(width: 432)
@@ -127,7 +143,7 @@ private struct RunningList: View {
                 .textFieldStyle(.roundedBorder).focused($focused)
             if filtered.isEmpty {
                 Spacer()
-                EmptySection(symbol: "magnifyingglass", title: "没有匹配的应用", caption: "请检查名称或手动填写标识符。")
+                EmptySection(symbol: "magnifyingglass", title: String(localized: "没有匹配的应用"), caption: String(localized: "请检查名称或手动填写标识符。"))
                 Spacer()
             } else {
                 ScrollView {

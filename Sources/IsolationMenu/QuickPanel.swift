@@ -24,7 +24,7 @@ struct QuickPanel: View {
                 GlassEffectContainer(spacing: 4) {
                     HStack(spacing: 0) {
                         SymbolButton(symbol: model.maskNames ? "eye.slash" : "eye",
-                                     name: model.maskNames ? "显示应用名称" : "隐藏应用名称") {
+                                     name: model.maskNames ? String(localized: "显示应用名称") : String(localized: "隐藏应用名称")) {
                             model.setMaskNames(!model.maskNames)
                         }
                         .foregroundStyle(model.maskNames ? Color.accentColor : .primary)
@@ -74,10 +74,10 @@ struct QuickPanel: View {
                         .help("本轮同时运行的时长")
                         .accessibilityLabel("本轮同时运行时长")
                 }
-                SymbolButton(symbol: "clock.arrow.circlepath", name: "查看记录") {
+                SymbolButton(symbol: "clock.arrow.circlepath", name: String(localized: "查看记录")) {
                     open(.page(.journal))
                 }
-                SymbolButton(symbol: "gearshape", name: "打开设置") { open(.page(.preferences)) }
+                SymbolButton(symbol: "gearshape", name: String(localized: "打开设置")) { open(.page(.preferences)) }
             }
             .padding(.horizontal, 8).padding(.top, 8)
         }
@@ -94,7 +94,7 @@ struct QuickPanel: View {
             Button("查看提醒…") { open(.reminders) }
             Button("核对配置…") { open(.page(.export)) }
             Divider()
-            Button(model.showStatusText ? "菜单栏只显示图标" : "显示菜单栏状态") {
+            Button(model.showStatusText ? String(localized: "菜单栏只显示图标") : String(localized: "显示菜单栏状态")) {
                 model.setStatusText(!model.showStatusText)
             }
             Button("刷新状态") { model.refresh() }

@@ -10,6 +10,7 @@ final class DesktopFixture: NSObject, NSApplicationDelegate {
     private var apps = [AppInfo(bundleID: "local.test.Desktop")]
     private let domain = "local.aim.WindowTest." + UUID().uuidString
     private var controller: MenuController?
+    private let language = ProcessInfo.processInfo.environment["AIM_FIXTURE_LANGUAGE"] ?? ""
 
     static func main() {
         guard ProcessInfo.processInfo.environment["RUNNER_ENVIRONMENT"] == "github-hosted",
@@ -40,6 +41,15 @@ final class DesktopFixture: NSObject, NSApplicationDelegate {
         let model = DesktopModel(preferences: settings, readApps: { [weak self] in self?.apps ?? [] },
                                  playSound: {})
         let shell = MenuController(model: model)
+        let english = language == "en"
+        guard ["en", "zh-Hans"].contains(language),
+              ManagerPage.rules.title == (english ? "Apps" : "应用"),
+              model.panelTitle == (english ? "No overlap detected" : "未发现应用共存"),
+              model.panelRows.first?.title == (english ? "WeChat" : "微信"),
+              shell.item.button?.toolTip?.contains(english ? "Monitoring only" : "仅监测") == true else {
+            NSLog("Unexpected display language in native fixture %@", Bundle.main.preferredLocalizations.joined(separator: ","))
+            throw CocoaError(.executableLoad)
+        }
         controller = shell
         NSApp.mainMenu = shell.applicationMenu()
         try await Task.sleep(for: .milliseconds(400))
@@ -50,7 +60,7 @@ final class DesktopFixture: NSObject, NSApplicationDelegate {
         }
         try record(popover, "native-menu")
         apps += [
-            AppInfo(bundleID: Policy.exampleID, name: "微信", isActive: true),
+            AppInfo(bundleID: Policy.exampleID, name: english ? "WeChat" : "微信", isActive: true),
             AppInfo(bundleID: "local.example.Skydive", name: "SkydiveHelper")
         ]
         model.refresh()
@@ -69,6 +79,13 @@ final class DesktopFixture: NSObject, NSApplicationDelegate {
         model.recordReview(ConfigurationCheck.assessment(document, policy: model.policy))
         shell.show(.export)
         try await capture(window, "native-config")
+        let conflicting = Data("computer_use.macos.bundle_ids.'com.tencent.xinWeChat'='allow'".utf8)
+        model.recordReview(ConfigurationCheck.assessment(conflicting, policy: model.policy))
+        guard model.hasAllowedTarget,
+              model.reviewLabel == (english ? "Unexpected allow" : "文件中有允许项") else {
+            throw CocoaError(.executableLoad)
+        }
+        try await capture(window, "native-conflict")
         shell.show(.journal)
         try await capture(window, "native-log")
         shell.show(.preferences)
@@ -77,9 +94,10 @@ final class DesktopFixture: NSObject, NSApplicationDelegate {
         model.query = "no-such-application"
         try await capture(window, "native-empty")
         guard NSApp.activationPolicy() == .accessory else { throw CocoaError(.executableLoad) }
-        let result = "Native fixture isKeyWindow \(window.isKeyWindow), NSApp active \(NSApp.isActive), accessory policy verified"
+        let result = "Native fixture \(language), isKeyWindow \(window.isKeyWindow), NSApp active \(NSApp.isActive), accessory policy verified\n"
         let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
-        try result.write(to: root.appendingPathComponent("Artifacts/desktop-check.txt"), atomically: true, encoding: .utf8)
+        try result.write(to: root.appendingPathComponent("Artifacts/desktop-check-\(language).txt"),
+                         atomically: true, encoding: .utf8)
     }
 
     private func capture(_ window: NSWindow, _ name: String) async throws {
@@ -106,6 +124,6 @@ final class DesktopFixture: NSObject, NSApplicationDelegate {
             throw CocoaError(.fileWriteUnknown)
         }
         let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
-        try data.write(to: root.appendingPathComponent("Artifacts/Views/host-" + name + ".png"))
+        try data.write(to: root.appendingPathComponent("Artifacts/Views/host-\(language)-\(name).png"))
     }
 }

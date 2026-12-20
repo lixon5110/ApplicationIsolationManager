@@ -8,11 +8,11 @@ struct OptionsView: View {
 
     private var loginText: String {
         switch model.login {
-        case .enabled: "下次登录时启动。"
-        case .notRegistered: "登录后自动在菜单栏运行。"
-        case .requiresApproval: "等待系统批准，请检查登录项。"
-        case .notFound: "系统未找到服务，请先安装完整应用包。"
-        @unknown default: "无法确认登录项状态。"
+        case .enabled: String(localized: "下次登录时启动。")
+        case .notRegistered: String(localized: "登录后自动在菜单栏运行。")
+        case .requiresApproval: String(localized: "等待系统批准，请检查登录项。")
+        case .notFound: String(localized: "系统未找到服务，请先安装完整应用包。")
+        @unknown default: String(localized: "无法确认登录项状态。")
         }
     }
 
@@ -29,8 +29,8 @@ struct OptionsView: View {
                 Toggle(isOn: Binding(get: { glass.enabled }, set: { model.setGlass($0) })) {
                     Text("液态玻璃")
                     Text(glass.systemRequiresSolid
-                         ? "系统已开启降低透明度或增强对比度，当前使用实色。"
-                         : "用于面板按钮和主要操作。窗口工具栏跟随 macOS 设置。")
+                         ? String(localized: "系统已开启降低透明度或增强对比度，当前使用实色。")
+                         : String(localized: "用于面板按钮和主要操作。窗口工具栏跟随 macOS 设置。"))
                 }.disabled(glass.systemRequiresSolid)
             }
             Section("提醒与启动") {
@@ -73,7 +73,7 @@ struct OptionsView: View {
                     Text("核对辅助功能与录屏权限")
                     Text("需要保密时，先停止控制和屏幕共享。撤销授权会同时影响其他应用。")
                 }
-                LabeledContent("应用隔离助手", value: version ?? "开发版本")
+                LabeledContent("应用隔离助手", value: version ?? String(localized: "开发版本"))
             }
         }
         .toggleStyle(.switch)

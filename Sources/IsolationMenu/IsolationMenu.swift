@@ -93,7 +93,7 @@ final class MenuController: NSObject {
         let state = model.status
         if displayedItem?.state == state, displayedItem?.text == model.showStatusText { return }
         displayedItem = (state, model.showStatusText)
-        let description = "应用隔离助手，" + state.headline + "。仅监测，无法强制隔离。"
+        let description = String(localized: "应用隔离助手，\(state.headline)。仅监测，无法强制隔离。")
         let icon = NSImage(systemSymbolName: state.symbol, accessibilityDescription: nil)
         icon?.isTemplate = true
         button.image = icon
@@ -150,7 +150,7 @@ final class MenuController: NSObject {
             let hosting = NSHostingController(rootView: ManagerView(model: model).modifier(AIMAppearance(model: model)))
             window = NSWindow(contentViewController: hosting)
             window.styleMask = [.titled, .closable, .resizable]
-            window.title = "应用隔离助手"
+            window.title = String(localized: "应用隔离助手")
             pageToolbar = PageToolbar(window: window, model: model)
             window.isReleasedWhenClosed = false
             window.isRestorable = false
@@ -168,22 +168,22 @@ final class MenuController: NSObject {
     /// actions let text fields and sheets handle Command shortcuts locally.
     func applicationMenu() -> NSMenu {
         let root = NSMenu()
-        let application = NSMenu(title: "应用隔离助手")
+        let application = NSMenu(title: String(localized: "应用隔离助手"))
         root.addItem(withTitle: application.title, action: nil, keyEquivalent: "").submenu = application
-        application.addItem(withTitle: "偏好设置…", action: #selector(options), keyEquivalent: ",").target = self
-        application.addItem(withTitle: "关闭窗口", action: #selector(NSWindow.performClose(_:)), keyEquivalent: "w")
-        application.addItem(withTitle: "退出应用隔离助手", action: #selector(quit), keyEquivalent: "q").target = self
-        let edit = NSMenu(title: "编辑")
+        application.addItem(withTitle: String(localized: "偏好设置…"), action: #selector(options), keyEquivalent: ",").target = self
+        application.addItem(withTitle: String(localized: "关闭窗口"), action: #selector(NSWindow.performClose(_:)), keyEquivalent: "w")
+        application.addItem(withTitle: String(localized: "退出应用隔离助手"), action: #selector(quit), keyEquivalent: "q").target = self
+        let edit = NSMenu(title: String(localized: "编辑"))
         root.addItem(withTitle: edit.title, action: nil, keyEquivalent: "").submenu = edit
-        edit.addItem(withTitle: "撤销", action: NSSelectorFromString("undo:"), keyEquivalent: "z")
-        let redo = edit.addItem(withTitle: "重做", action: NSSelectorFromString("redo:"), keyEquivalent: "z")
+        edit.addItem(withTitle: String(localized: "撤销"), action: NSSelectorFromString("undo:"), keyEquivalent: "z")
+        let redo = edit.addItem(withTitle: String(localized: "重做"), action: NSSelectorFromString("redo:"), keyEquivalent: "z")
         redo.keyEquivalentModifierMask = [.shift, .command]
         edit.addItem(.separator())
-        edit.addItem(withTitle: "剪切", action: #selector(NSText.cut(_:)), keyEquivalent: "x")
-        edit.addItem(withTitle: "复制", action: #selector(NSText.copy(_:)), keyEquivalent: "c")
-        edit.addItem(withTitle: "粘贴", action: #selector(NSText.paste(_:)), keyEquivalent: "v")
-        edit.addItem(withTitle: "全选", action: #selector(NSText.selectAll(_:)), keyEquivalent: "a")
-        let navigation = NSMenu(title: "显示")
+        edit.addItem(withTitle: String(localized: "剪切"), action: #selector(NSText.cut(_:)), keyEquivalent: "x")
+        edit.addItem(withTitle: String(localized: "复制"), action: #selector(NSText.copy(_:)), keyEquivalent: "c")
+        edit.addItem(withTitle: String(localized: "粘贴"), action: #selector(NSText.paste(_:)), keyEquivalent: "v")
+        edit.addItem(withTitle: String(localized: "全选"), action: #selector(NSText.selectAll(_:)), keyEquivalent: "a")
+        let navigation = NSMenu(title: String(localized: "显示"))
         root.addItem(withTitle: navigation.title, action: nil, keyEquivalent: "").submenu = navigation
         for (index, page) in ManagerPage.allCases.enumerated() {
             let item = navigation.addItem(withTitle: page.title, action: #selector(selectPage(_:)),
@@ -192,7 +192,7 @@ final class MenuController: NSObject {
             item.target = self
         }
         navigation.addItem(.separator())
-        navigation.addItem(withTitle: "查找应用…", action: #selector(findApp), keyEquivalent: "f").target = self
+        navigation.addItem(withTitle: String(localized: "查找应用…"), action: #selector(findApp), keyEquivalent: "f").target = self
         return root
     }
 
@@ -205,15 +205,15 @@ final class MenuController: NSObject {
             menu.addItem(action)
         }
         menu.autoenablesItems = false
-        add("应用名单…", #selector(rules))
-        add("核对配置…", #selector(configuration))
-        add("事件日志…", #selector(logs))
-        add("偏好设置…", #selector(options))
+        add(String(localized: "应用名单…"), #selector(rules))
+        add(String(localized: "核对配置…"), #selector(configuration))
+        add(String(localized: "事件日志…"), #selector(logs))
+        add(String(localized: "偏好设置…"), #selector(options))
         menu.addItem(.separator())
-        add(model.maskNames ? "显示面板名称" : "遮挡面板名称", #selector(toggleMask))
-        add(model.showStatusText ? "菜单栏只显示图标" : "菜单栏显示简短状态", #selector(toggleText))
+        add(model.maskNames ? String(localized: "显示面板名称") : String(localized: "遮挡面板名称"), #selector(toggleMask))
+        add(model.showStatusText ? String(localized: "菜单栏只显示图标") : String(localized: "菜单栏显示简短状态"), #selector(toggleText))
         menu.addItem(.separator())
-        add("退出应用隔离助手", #selector(quit))
+        add(String(localized: "退出应用隔离助手"), #selector(quit))
         return menu
     }
 

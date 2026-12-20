@@ -24,6 +24,11 @@ struct RuleDraft: Identifiable {
         case empty, invalid, duplicate, unchanged, ready
     }
 
+    func dropsDenial(_ input: String, role: Role) -> Bool {
+        guard let original, original.role == .deny else { return false }
+        return role != .deny || input.trimmingCharacters(in: .whitespacesAndNewlines) != original.id
+    }
+
     func validate(_ input: String, role: Role, against policy: Policy) -> Validation {
         let id = input.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !id.isEmpty else { return .empty }
@@ -78,9 +83,9 @@ extension DesktopModel {
             if let id = row.bundleID,
                let existing = policy.rules.first(where: { $0.id.caseInsensitiveCompare(id) == .orderedSame }) {
                 select(existing.id)
-                if existing.id != id { notice = "运行中的标识符大小写不同，请按本机应用重新核对。" }
+                if existing.id != id { notice = String(localized: "运行中的标识符大小写不同，请按本机应用重新核对。") }
             } else if row.kind == .host {
-                notice = "仅检测到宿主。无法据此确认 Skydive 正在操作。"
+                notice = String(localized: "仅检测到宿主。无法据此确认 Skydive 正在操作。")
                 page = .journal
                 journalFilter = nil
             } else {
@@ -104,7 +109,7 @@ extension DesktopModel {
     func matchName(for rule: Rule) -> String? {
         if let name = snapshot.matches.first(where: { $0.bundleID == rule.id })?.name,
            name != rule.id { return name }
-        return rule.id == Policy.exampleID ? "微信" : nil
+        return rule.id == Policy.exampleID ? String(localized: "微信") : nil
     }
 
     var filteredRules: [Rule] {

@@ -14,6 +14,9 @@ for name in "IsolationMenu" "AIM Target" "AIM Control"; do
     app="$PWD/$name.app"
     exe="$(plutil -extract CFBundleExecutable raw "$app/Contents/Info.plist")"
     codesign --verify --strict "$app"
+    for language in en zh-Hans; do
+        plutil -lint "$app/Contents/Resources/$language.lproj/Localizable.strings"
+    done
     codesign --display --entitlements - --xml "$app" | python3 -c '
 import plistlib, sys
 blob = sys.stdin.buffer.read()

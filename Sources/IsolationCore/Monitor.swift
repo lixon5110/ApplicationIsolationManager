@@ -26,7 +26,7 @@ public struct AppInfo: Sendable {
             let trimmed = String(safe).trimmingCharacters(in: .whitespacesAndNewlines)
             if !trimmed.isEmpty { return String(trimmed.prefix(96)) }
         }
-        return "未知应用"
+        return NSLocalizedString("未知应用", comment: "Fallback for unnamed apps")
     }
 }
 

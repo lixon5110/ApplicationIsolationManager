@@ -16,7 +16,7 @@ struct ManagerView: View {
         VStack(spacing: 0) {
             if model.damagedPreferences {
                 HStack {
-                    SupportingText(text: "本地规则损坏，暂停编辑和导出。重置会覆盖原规则。", warning: true)
+                    SupportingText(text: String(localized: "本地规则损坏，暂停编辑和导出。重置会覆盖原规则。"), warning: true)
                     Button("重置…") { showReset = true }
                 }
                 .padding(12)
@@ -47,7 +47,7 @@ struct ManagerView: View {
                     if model.lastRestore != nil, model.page == .preferences {
                         Button("撤销恢复") { model.undoRestore() }
                     }
-                    SymbolButton(symbol: "xmark", name: "收起提示", size: 24) { model.notice = nil }
+                    SymbolButton(symbol: "xmark", name: String(localized: "收起提示"), size: 24) { model.notice = nil }
                 }
                 .padding(.horizontal, 16).padding(.vertical, 6)
             }
@@ -61,7 +61,7 @@ struct ManagerView: View {
             RestoreSheet(model: model, plan: plan)
         }
         .alert(item: $model.removing) { rule in
-            Alert(title: Text("移除这条本地规则？"), message: Text(rule.id + "\n不会改动已导出的配置。"),
+            Alert(title: Text("移除这条本地规则？"), message: Text(rule.id + "\n" + String(localized: "不会改动已导出的配置。")),
                   primaryButton: .destructive(Text("移除")) { model.remove(rule.id) },
                   secondaryButton: .cancel(Text("取消")))
         }

@@ -30,7 +30,7 @@ struct JournalView: View {
             }.padding(.horizontal, 20).padding(.vertical, 16)
             Divider()
             if entries.isEmpty {
-                EmptySection(symbol: "clock", title: "没有对应的记录", caption: "符合条件的事件会在这里显示。")
+                EmptySection(symbol: "clock", title: String(localized: "没有对应的记录"), caption: String(localized: "符合条件的事件会在这里显示。"))
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
             } else {
                 List(entries) { entry in
@@ -50,7 +50,7 @@ struct JournalView: View {
             }
             Divider()
             HStack {
-                Text("本次共存 \(model.session.count) 次")
+                Text(String(localized: "本次共存 \(model.session.count) 次"))
                 Spacer()
                 Text("保留最近 100 条，退出后清空")
             }

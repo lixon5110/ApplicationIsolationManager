@@ -10,16 +10,16 @@ struct RestoreSheet: View {
         VStack(alignment: .leading, spacing: 14) {
             Text("恢复本地规则").font(.title2.weight(.semibold))
                 .accessibilityAddTraits(.isHeader)
-            SupportingText(text: "以下更改只影响本地名单和严格模式。外部配置文件保持原样。")
+            SupportingText(text: String(localized: "以下更改只影响本地名单和严格模式。外部配置文件保持原样。"))
             VStack(spacing: 0) {
                 if plan.changesDefault {
                     HStack {
                         Text("严格模式")
                         Spacer()
-                        Text(plan.original.restrictOthers ? "开启" : "关闭")
+                        Text(plan.original.restrictOthers ? String(localized: "开启") : String(localized: "关闭"))
                             .foregroundStyle(.secondary)
                         Image(systemName: "arrow.right").accessibilityHidden(true)
-                        Text(plan.proposed.restrictOthers ? "开启" : "关闭")
+                        Text(plan.proposed.restrictOthers ? String(localized: "开启") : String(localized: "关闭"))
                     }
                     .padding(12)
                     if !plan.changes.isEmpty { Divider() }
@@ -34,11 +34,11 @@ struct RestoreSheet: View {
                                         .textSelection(.enabled)
                                         .fixedSize(horizontal: false, vertical: true)
                                     Spacer(minLength: 8)
-                                    Text(change.before?.label ?? "未设置").foregroundStyle(.secondary)
+                                    Text(change.before?.label ?? String(localized: "未设置")).foregroundStyle(.secondary)
                                         .fixedSize()
                                     Image(systemName: "arrow.right").font(.callout)
                                         .accessibilityLabel("变更为")
-                                    Text(change.after?.label ?? "移除")
+                                    Text(change.after?.label ?? String(localized: "移除"))
                                         .foregroundStyle(change.removesDenial ? Ink.warning : Color.primary)
                                         .fixedSize()
                                 }
@@ -50,7 +50,7 @@ struct RestoreSheet: View {
                 }
             }.background(Ink.content, in: RoundedRectangle(cornerRadius: 10))
             if plan.needsExtraReview {
-                SupportingText(text: "请检查移除的拒绝项、允许例外和默认访问范围。", warning: true)
+                SupportingText(text: String(localized: "请检查移除的拒绝项、允许例外和默认访问范围。"), warning: true)
                 Toggle("我已核对访问范围的变化", isOn: $acknowledged)
                     .toggleStyle(.checkbox)
             }

@@ -36,6 +36,7 @@ bundle_app() {
         install -m 644 "$stage/AIM.icns" "$app/Contents/Resources/AIM.icns"
         plutil -insert CFBundleIconFile -string AIM.icns "$plist"
     fi
+    python3 Scripts/localize.py "$app/Contents/Resources" "$profile"
     plutil -lint "$plist" "Resources/$profile.entitlements"
     install -m 755 "$bin/$product" "$app/Contents/MacOS/$exe"
     codesign --force --options runtime --sign "$identity" \

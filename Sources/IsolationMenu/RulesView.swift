@@ -29,12 +29,12 @@ struct RulesView: View {
                     .fixedSize()
                     .menuStyle(.borderlessButton).menuIndicator(.hidden)
                     .accessibilityLabel("筛选应用")
-                    .help(model.roleFilter?.label ?? "筛选应用")
+                    .help(model.roleFilter?.label ?? String(localized: "筛选应用"))
                 }
                 .padding(12)
                 if model.filteredRules.isEmpty {
                     Spacer()
-                    Text(model.policy.rules.isEmpty ? "尚未添加应用" : "没有匹配的应用")
+                    Text(model.policy.rules.isEmpty ? String(localized: "尚未添加应用") : String(localized: "没有匹配的应用"))
                         .foregroundStyle(.secondary)
                     if !model.policy.rules.isEmpty {
                         Button("清除筛选") { model.select(model.policy.rules.first?.id) }
@@ -46,12 +46,12 @@ struct RulesView: View {
                 }
                 Divider()
                 HStack(spacing: 4) {
-                    SymbolButton(symbol: "plus", name: "添加应用") { model.beginAdding() }
+                    SymbolButton(symbol: "plus", name: String(localized: "添加应用")) { model.beginAdding() }
                         .keyboardShortcut("n", modifiers: .command)
-                    SymbolButton(symbol: "minus", name: "移除所选规则") { model.removing = selected }
+                    SymbolButton(symbol: "minus", name: String(localized: "移除所选规则")) { model.removing = selected }
                         .disabled(selected == nil)
                     Spacer()
-                    Text("\(model.filteredRules.count) 个应用").font(.callout).foregroundStyle(.secondary)
+                    Text(String(localized: "\(model.filteredRules.count) 个应用")).font(.callout).foregroundStyle(.secondary)
                 }
                 .padding(.horizontal, 12).padding(.vertical, 4)
             }
@@ -68,8 +68,8 @@ struct RulesView: View {
                     RuleInspector(model: model, rule: selected).id(selected.id)
                 } else {
                     VStack(spacing: 4) {
-                        EmptySection(symbol: "macwindow.badge.plus", title: "选择一个应用",
-                                     caption: "从左侧选择应用，或从本机添加新的访问规则。")
+                        EmptySection(symbol: "macwindow.badge.plus", title: String(localized: "选择一个应用"),
+                                     caption: String(localized: "从左侧选择应用，或从本机添加新的访问规则。"))
                         Button("添加应用…") { model.beginAdding() }.modifier(ProminentAction())
                     }
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -129,10 +129,10 @@ private struct RuleInspector: View {
     let rule: Rule
 
     private var activity: String {
-        guard model.snapshot.state != .unavailable else { return "状态未知" }
-        guard model.choices.contains(rule.id) else { return "未发现运行实例" }
+        guard model.snapshot.state != .unavailable else { return String(localized: "状态未知") }
+        guard model.choices.contains(rule.id) else { return String(localized: "未发现运行实例") }
         return model.snapshot.matches.contains(where: { $0.bundleID == rule.id && $0.isActive })
-            ? "在前台" : "运行中"
+            ? String(localized: "在前台") : String(localized: "运行中")
     }
 
     var body: some View {
@@ -177,14 +177,14 @@ private struct RuleInspector: View {
                     } else if rule.id == Policy.exampleID {
                         Text("待核对").foregroundStyle(Ink.warning)
                     }
-                    Button(model.confirmedIDs.contains(rule.id) ? "重新核对…" :
-                           (rule.id == Policy.exampleID ? "选择本机微信…" : "选择应用…")) {
+                    Button(model.confirmedIDs.contains(rule.id) ? String(localized: "重新核对…") :
+                           (rule.id == Policy.exampleID ? String(localized: "选择本机微信…") : String(localized: "选择应用…"))) {
                         model.compareInstalledApp(with: rule)
                     }.modifier(SecondaryAction())
                 }
                 Divider()
                 if rule.role == .observer {
-                    SupportingText(text: "只用于识别同时运行的控制端。观察对象不会写入配置文件。")
+                    SupportingText(text: String(localized: "只用于识别同时运行的控制端。观察对象不会写入配置文件。"))
                 } else {
                     Button {
                         model.navigate(.page(.export))
@@ -197,7 +197,7 @@ private struct RuleInspector: View {
                         }
                         .contentShape(Rectangle())
                     }.buttonStyle(.link)
-                    SupportingText(text: "本地规则需要合并到配置文件。Skydive 能否读取画面或操作此应用，仍需单独验证。")
+                    SupportingText(text: String(localized: "本地规则需要合并到配置文件。Skydive 能否读取画面或操作此应用，仍需单独验证。"))
                 }
                 if let warning = model.warning { SupportingText(text: warning, warning: true) }
             }

@@ -10,7 +10,7 @@ struct AlertMenu: View {
                     Button("恢复提示音") { model.mute(minutes: 0) }
                 }
                 ForEach([15, 30, 60], id: \.self) { minutes in
-                    Button("静音 \(minutes) 分钟") { model.mute(minutes: minutes) }
+                    Button(String(localized: "静音 \(minutes) 分钟")) { model.mute(minutes: minutes) }
                 }
                 Divider()
                 Button("关闭提示音") { model.setSound(false) }
@@ -22,9 +22,9 @@ struct AlertMenu: View {
                 Image(systemName: model.policy.audibleAlert && model.session.mutedUntil == nil
                       ? "bell" : "bell.slash")
                 if let deadline = model.session.mutedUntil {
-                    Text("静音至 \(deadline, style: .time)")
+                    Text(String(localized: "静音至 \(deadline.formatted(date: .omitted, time: .shortened))"))
                 } else {
-                    Text(model.policy.audibleAlert ? "提示音已开" : "提示音已关")
+                    Text(model.policy.audibleAlert ? String(localized: "提示音已开") : String(localized: "提示音已关"))
                 }
             }
             .font(.callout.weight(.medium))
