@@ -51,7 +51,7 @@ bundle_app IsolationMenu IsolationMenu IsolationMenu local.aim.Manager Manager
 bundle_app "AIM Target" AccessCanary AIMTarget local.aim.Target Canary
 bundle_app "AIM Control" AccessCanary AIMControl local.aim.Control Canary
 
-cp README.md "$out/"
+cp README.md README.en.md "$out/"
 cp -R Docs Examples "$out/"
 mkdir -p "$out/Scripts"
 cp Scripts/verify_policy.py "$out/Scripts/"

@@ -37,6 +37,7 @@ final class DesktopModel: ObservableObject {
     @Published private(set) var readingBackup = false
     private var fileWatch: ConfigurationWatch?
     private var expiryTask: Task<Void, Never>?
+    private var copiedSuggestionNotice: String?
     private var reviewRevision = UUID()
 
     private let preferences: UserDefaults
@@ -372,7 +373,8 @@ final class DesktopModel: ObservableObject {
         review = nil
         reviewExpiry = nil
         reviewRevision = UUID()
-        notice = nil
+        if let copiedSuggestionNotice, notice == copiedSuggestionNotice { notice = nil }
+        copiedSuggestionNotice = nil
     }
 
     func chooseBackup() {
@@ -499,7 +501,9 @@ extension DesktopModel {
         checkReviewAge(at: now())
         guard !damagedPreferences, let addition = review?.report.addition else { return }
         let place = addition.placement == .endOfFile ? String(localized: "文件末尾") : String(localized: "已有的应用规则表内")
-        copyText(addition.snippet, notice: String(localized: "已复制缺失项，请粘贴到\(place)。"))
+        let message = String(localized: "已复制缺失项，请粘贴到\(place)。")
+        copiedSuggestionNotice = message
+        copyText(addition.snippet, notice: message)
     }
 
     private func copyText(_ text: String, notice message: String) {

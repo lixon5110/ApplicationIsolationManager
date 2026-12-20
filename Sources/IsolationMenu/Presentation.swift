@@ -110,7 +110,8 @@ extension DesktopModel {
                          detail: String(localized: "暂时没有应用数据，请刷新后再检查。"))
         }
         if let issue = warning {
-            return .init(tone: .caution, short: String(localized: "待核对"), headline: String(localized: "请检查应用名单"), detail: issue)
+            let heading = appWarning == nil ? String(localized: "请核对配置文件") : String(localized: "请检查应用名单")
+            return .init(tone: .caution, short: String(localized: "待核对"), headline: heading, detail: issue)
         }
         switch snapshot.state {
         case .targetOnly:
@@ -128,11 +129,20 @@ extension DesktopModel {
         }
     }
 
-    var warning: String? {
+    private var appWarning: String? {
         if damagedPreferences { return String(localized: "本地规则损坏，暂用示例监测。请重置规则。") }
         if policy.identifiers(.deny).isEmpty { return String(localized: "尚未添加拒绝目标，请先设置应用名单。") }
         if snapshot.unverifiedTargetCount > 0 { return String(localized: "目标未匹配精确标识符，请核对应用名单。") }
+        return nil
+    }
+
+    var warning: String? {
+        if let appWarning { return appWarning }
+        if reviewExpiry == .changed { return String(localized: "所选文件已变更，请重新核对拒绝规则。") }
         if hasAllowedTarget { return String(localized: "所选文件允许了本地拒绝的应用，请检查配置。") }
+        if let review, review.result != .matches {
+            return String(localized: "上次核对没有确认全部预期规则，请查看配置。")
+        }
         return nil
     }
 

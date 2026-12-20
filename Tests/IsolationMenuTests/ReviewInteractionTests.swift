@@ -44,6 +44,8 @@ final class ReviewInteractionTests: XCTestCase {
             }
             XCTAssertNil(manager.review, "Change \(step) must clear review")
             XCTAssertEqual(manager.reviewExpiry, .changed)
+            XCTAssertEqual(manager.status.tone, .caution)
+            XCTAssertEqual(manager.status.headline, "请核对配置文件")
             XCTAssertTrue(manager.reviewNeedsAttention)
             XCTAssertEqual(manager.journal.entries.filter { $0.event == .fileChanged }.count, step + 1)
         }
@@ -86,6 +88,7 @@ final class ReviewInteractionTests: XCTestCase {
         let original = try XCTUnwrap(manager.selectedRule)
         let report = ConfigurationCheck.assessment(Data(), policy: manager.policy)
         manager.recordReview(report)
+        manager.notice = "Unrelated notice"
         XCTAssertEqual(manager.fileLabel(for: original), "缺少规则")
         desktop.date.addTimeInterval(599)
         manager.refresh()
@@ -94,6 +97,7 @@ final class ReviewInteractionTests: XCTestCase {
         manager.refresh()
         XCTAssertNil(manager.review)
         XCTAssertEqual(manager.reviewExpiry, .elapsed)
+        XCTAssertEqual(manager.notice, "Unrelated notice")
         XCTAssertEqual(manager.fileLabel(for: original), "请重新核对")
         manager.recordReview(report)
         desktop.date.addTimeInterval(-1)

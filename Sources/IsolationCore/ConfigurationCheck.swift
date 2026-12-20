@@ -28,7 +28,7 @@ public struct ConfigurationReview: Equatable, Sendable {
     public let addition: Addition?
     public let findings: [Finding]
 
-    init(_ result: ConfigurationCheck, findings: [Finding] = [], addition: Addition? = nil) {
+    public init(_ result: ConfigurationCheck, findings: [Finding] = [], addition: Addition? = nil) {
         self.result = result
         self.findings = findings
         self.addition = addition
