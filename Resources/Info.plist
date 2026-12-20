@@ -5,15 +5,15 @@
     <key>CFBundleDevelopmentRegion</key>
     <string>zh-Hans</string>
     <key>CFBundleExecutable</key>
-    <string>IsolationMenu</string>
+    <string>SkydiveWeChatGuard</string>
     <key>CFBundleIdentifier</key>
     <string>local.aim.Manager</string>
     <key>CFBundleInfoDictionaryVersion</key>
     <string>6.0</string>
     <key>CFBundleName</key>
-    <string>应用隔离助手</string>
+    <string>Skydive 微信守护</string>
     <key>CFBundleDisplayName</key>
-    <string>应用隔离助手</string>
+    <string>Skydive 微信守护</string>
     <key>CFBundlePackageType</key>
     <string>APPL</string>
     <key>CFBundleShortVersionString</key>

@@ -8,7 +8,7 @@ struct ManagerView: View {
     static let initialSize = NSSize(width: 752, height: 456)
 
     @ObservedObject var model: DesktopModel
-    var version: String? = Bundle.main.bundleIdentifier == "local.aim.Manager"
+    var version: String? = ["local.aim.Manager", "local.aim.Manager.AutoQuit"].contains(Bundle.main.bundleIdentifier ?? "")
         ? Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String : nil
     @State private var showReset = false
 

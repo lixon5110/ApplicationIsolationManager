@@ -259,6 +259,12 @@ extension IsolationCore.Event {
         case .backupRejected: String(localized: "无法读取有效规则备份")
         case .backupRestored: String(localized: "已从备份恢复本地规则")
         case .restoreUndone: String(localized: "已撤销规则恢复")
+        case .guardChanged: String(localized: "已更改共存处理方式")
+        case .guardPrompt: String(localized: "已显示共存提醒")
+        case .quitRequested: String(localized: "已向选定应用请求正常退出，等待确认")
+        case .quitNotConfirmed: String(localized: "无法确认退出，请手动检查")
+        case .controllerNoLongerListed: String(localized: "所选控制端实例不再可见")
+        case .bindingRejected: String(localized: "未能核实所选控制端的身份")
         }
     }
 }

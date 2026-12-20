@@ -37,25 +37,37 @@ jobs:
       - name: Inspect native menus and manager in a test-only desktop app
         timeout-minutes: 2
         run: bash Scripts/test-desktop.sh
-      - name: Verify app entitlements and start all three apps
+      - name: Verify app entitlements and start both editions and the test apps
         run: Scripts/smoke-macos.sh
-      - name: Build, mount and verify the macOS install image
+      - name: Build, mount and verify both macOS install images
         run: Scripts/make-dmg.sh
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          path: Artifacts/AIM-Menu-arm64.dmg
+          path: Artifacts/SkydiveWeChatGuard-AutoQuit-arm64.dmg
           archive: false
           if-no-files-found: error
           retention-days: 14
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          path: Artifacts/AIM-Menu-arm64.zip
+          path: Artifacts/SkydiveWeChatGuard-AutoQuit-arm64.zip
           archive: false
           if-no-files-found: error
           retention-days: 14
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          path: Artifacts/AIM-macOS-arm64.zip
+          path: Artifacts/SkydiveWeChatGuard-arm64.dmg
+          archive: false
+          if-no-files-found: error
+          retention-days: 14
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          path: Artifacts/SkydiveWeChatGuard-arm64.zip
+          archive: false
+          if-no-files-found: error
+          retention-days: 14
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          path: Artifacts/SkydiveWeChatGuard-TestKit-arm64.zip
           archive: false
           if-no-files-found: error
           retention-days: 14

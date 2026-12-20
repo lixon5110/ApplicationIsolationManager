@@ -50,6 +50,9 @@ struct QuickPanel: View {
             activeApplications.padding(.vertical, 4)
             Divider().padding(.horizontal, 8)
 
+            GuardStatus(guardModel: model.weChatGuard, masked: model.maskNames) {
+                open(.page(.preferences))
+            }
             Button { open(.page(.export)) } label: {
                 HStack(spacing: 8) {
                     Image(systemName: "doc.text").frame(width: 28).accessibilityHidden(true)
@@ -99,7 +102,7 @@ struct QuickPanel: View {
             }
             Button("刷新状态") { model.refresh() }
             Divider()
-            Button("退出应用隔离助手") { NSApp.terminate(nil) }
+            Button("退出守护工具") { NSApp.terminate(nil) }
         } label: {
             Image(systemName: "ellipsis").fontWeight(.semibold).frame(width: 28, height: 28)
         }

@@ -45,20 +45,22 @@ def read_translations():
 
 def compile_resources(destination, profile):
     table, profiles = read_translations()
-    keys = profiles[profile]
+    keys = profiles["Manager" if profile == "AutoQuit" else profile]
     for language in ["en", "zh-Hans"]:
         directory = destination / (language + ".lproj")
         directory.mkdir(parents=True, exist_ok=True)
         values = {key: table[key] if language == "en" else key for key in keys}
         (directory / "Localizable.strings").write_bytes(plistlib.dumps(values, fmt=plistlib.FMT_BINARY))
-        if profile == "Manager":
-            name = values["应用隔离助手"]
+        if profile != "Canary":
+            name = values["Skydive 微信守护"]
+            if profile == "AutoQuit":
+                name += " · Auto Quit" if language == "en" else " · 自动退出版"
             info = {"CFBundleName": name, "CFBundleDisplayName": name}
             (directory / "InfoPlist.strings").write_bytes(plistlib.dumps(info, fmt=plistlib.FMT_BINARY))
     print(f"Verified and packaged {len(keys)} Chinese and English strings for {profile}")
 
 
 if __name__ == "__main__":
-    if len(sys.argv) != 3 or sys.argv[2] not in ("Canary", "Manager"):
-        sys.exit("Usage: localize.py <app-resource-directory> Manager|Canary")
+    if len(sys.argv) != 3 or sys.argv[2] not in ("Canary", "Manager", "AutoQuit"):
+        sys.exit("Usage: localize.py <app-resource-directory> Manager|AutoQuit|Canary")
     compile_resources(Path(sys.argv[1]), sys.argv[2])

@@ -21,17 +21,22 @@ iconutil --convert icns --output "$stage/AIM.icns" "$stage/AIM.iconset"
 
 bundle_app() {
     local name="$1" product="$2" exe="$3" bid="$4" profile="$5"
-    local app="$out/$name.app" plist
+    local destination="$6"
+    local app="$destination/$name.app" plist
     mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources"
     plist="$app/Contents/Info.plist"
     cp Resources/Info.plist "$plist"
+    plutil -replace CFBundleIdentifier -string "$bid" "$plist"
+    plutil -replace CFBundleExecutable -string "$exe" "$plist"
     if [[ "$profile" == Canary ]]; then
         plutil -replace CFBundleName -string "$name" "$plist"
         plutil -replace CFBundleDisplayName -string "$name" "$plist"
-        plutil -replace CFBundleIdentifier -string "$bid" "$plist"
-        plutil -replace CFBundleExecutable -string "$exe" "$plist"
         plutil -replace LSUIElement -bool false "$plist"
     else
+        if [[ "$profile" == AutoQuit ]]; then
+            plutil -replace CFBundleName -string "Skydive 微信守护 · 自动退出版" "$plist"
+            plutil -replace CFBundleDisplayName -string "Skydive 微信守护 · 自动退出版" "$plist"
+        fi
         install -m 644 Docs/TOMLDecoder-LICENSE.md "$app/Contents/Resources/"
         install -m 644 "$stage/AIM.icns" "$app/Contents/Resources/AIM.icns"
         plutil -insert CFBundleIconFile -string AIM.icns "$plist"
@@ -47,19 +52,30 @@ bundle_app() {
     [[ "$(plutil -extract CFBundleExecutable raw "$plist")" == "$exe" ]]
 }
 
-bundle_app IsolationMenu IsolationMenu IsolationMenu local.aim.Manager Manager
-bundle_app "AIM Target" AccessCanary AIMTarget local.aim.Target Canary
-bundle_app "AIM Control" AccessCanary AIMControl local.aim.Control Canary
+bundle_app SkydiveWeChatGuard IsolationMenu SkydiveWeChatGuard local.aim.Manager Manager "$out"
+bundle_app "AIM Target" AccessCanary AIMTarget local.aim.Target Canary "$out"
+bundle_app "AIM Control" AccessCanary AIMControl local.aim.Control Canary "$out"
+
+# Keep the optional non-sandboxed edition out of the standard app and test kit.
+swift build -c release --arch arm64 --product IsolationMenu -Xswiftc -DAUTO_QUIT
+bundle_app SkydiveWeChatGuard-AutoQuit IsolationMenu SkydiveWeChatGuardAutoQuit \
+    local.aim.Manager.AutoQuit AutoQuit "$stage"
+ditto -c -k --sequesterRsrc --keepParent "$stage/SkydiveWeChatGuard-AutoQuit.app" \
+    "$stage/SkydiveWeChatGuard-AutoQuit-arm64.zip"
 
 cp README.md README.en.md "$out/"
 cp -R Docs Examples "$out/"
 mkdir -p "$out/Scripts"
 cp Scripts/verify_policy.py "$out/Scripts/"
-ditto -c -k --sequesterRsrc --keepParent "$out/IsolationMenu.app" "$stage/AIM-Menu-arm64.zip"
-ditto -c -k --sequesterRsrc --keepParent "$out" "$stage/AIM-macOS-arm64.zip"
+ditto -c -k --sequesterRsrc --keepParent "$out/SkydiveWeChatGuard.app" "$stage/SkydiveWeChatGuard-arm64.zip"
+ditto -c -k --sequesterRsrc --keepParent "$out" "$stage/SkydiveWeChatGuard-TestKit-arm64.zip"
 if [[ -e Artifacts/ApplicationIsolationManager ]]; then
     mv Artifacts/ApplicationIsolationManager "$stage/previous"
 fi
 mv "$out" Artifacts/
-mv "$stage/AIM-macOS-arm64.zip" "$stage/AIM-Menu-arm64.zip" Artifacts/
-echo "已构建 Artifacts/ApplicationIsolationManager/IsolationMenu.app"
+if [[ -e Artifacts/SkydiveWeChatGuard-AutoQuit.app ]]; then
+    mv Artifacts/SkydiveWeChatGuard-AutoQuit.app "$stage/previous-auto"
+fi
+mv "$stage/SkydiveWeChatGuard-AutoQuit.app" "$stage/"*.zip Artifacts/
+echo "已构建 Artifacts/ApplicationIsolationManager/SkydiveWeChatGuard.app"
+echo "已构建 Artifacts/SkydiveWeChatGuard-AutoQuit.app"

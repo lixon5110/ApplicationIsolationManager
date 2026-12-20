@@ -18,6 +18,7 @@ struct OptionsView: View {
 
     var body: some View {
         Form {
+            GuardPreferences(guardModel: model.weChatGuard)
             Section("菜单栏") {
                 Toggle("显示简短状态", isOn: Binding(
                     get: { model.showStatusText }, set: { model.setStatusText($0) }
@@ -73,7 +74,7 @@ struct OptionsView: View {
                     Text("核对辅助功能与录屏权限")
                     Text("需要保密时，先停止控制和屏幕共享。撤销授权会同时影响其他应用。")
                 }
-                LabeledContent("应用隔离助手", value: version ?? String(localized: "开发版本"))
+                LabeledContent("Skydive 微信守护", value: version ?? String(localized: "开发版本"))
             }
         }
         .toggleStyle(.switch)

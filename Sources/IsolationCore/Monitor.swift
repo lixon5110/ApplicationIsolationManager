@@ -5,16 +5,20 @@ public struct AppInfo: Sendable {
     public let name: String?
     public let executable: String?
     public let isActive: Bool
+    public let processID: Int32?
+    public let launchDate: Date?
 
     public init(bundleID: String?, name: String? = nil, executable: String? = nil,
-                isActive: Bool = false) {
+                isActive: Bool = false, processID: Int32? = nil, launchDate: Date? = nil) {
         self.bundleID = bundleID
         self.name = name
         self.executable = executable
         self.isActive = isActive
+        self.processID = processID
+        self.launchDate = launchDate
     }
 
-    fileprivate func hasName(in names: Set<String>) -> Bool {
+    func hasName(in names: Set<String>) -> Bool {
         [name, executable].compactMap { $0?.lowercased() }.contains { names.contains($0) }
     }
 
@@ -48,11 +52,8 @@ public struct Observation: Equatable, Sendable {
         case unavailable, noMatch, agentOnly, targetOnly, coexistence, targetInFront
     }
 
-    private static let helperNames: Set<String> = [
-        "skydive", "skydivehelper", "skydive helper", "codex computer use"
-    ]
+    private static let helperNames = GuardPair.controllerNames.union(["codex computer use"])
     private static let hostNames: Set<String> = ["codex", "chatgpt"]
-    private static let weChatNames: Set<String> = ["wechat", "weixin", "微信"]
 
     public private(set) var state: State = .unavailable
     public private(set) var targetCount = 0
@@ -87,7 +88,7 @@ public struct Observation: Equatable, Sendable {
             } else if folded.contains(id.lowercased()) {
                 kind = .target
                 evidence = .caseVariant
-            } else if app.hasName(in: Self.weChatNames) {
+            } else if app.hasName(in: GuardPair.weChatNames) {
                 kind = .target
                 evidence = .name
             } else if app.hasName(in: Self.helperNames) {

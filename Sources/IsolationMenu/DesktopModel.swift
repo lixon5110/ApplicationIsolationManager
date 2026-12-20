@@ -8,6 +8,7 @@ typealias Snapshot = IsolationCore.Observation
 
 @MainActor
 final class DesktopModel: ObservableObject {
+    let weChatGuard: GuardModel
     @Published private(set) var policy = Policy()
     @Published private(set) var snapshot = Snapshot()
     @Published private(set) var journal = Journal()
@@ -52,7 +53,9 @@ final class DesktopModel: ObservableObject {
     init(preferences: UserDefaults = .standard,
          readApps: (@MainActor () -> [AppInfo])? = nil,
          now: @escaping @MainActor () -> Date = { Date() },
+         guardController: GuardModel? = nil,
          playSound: @escaping @MainActor () -> Void = { NSSound.beep() }) {
+        self.weChatGuard = guardController ?? GuardModel(settings: preferences)
         self.preferences = preferences
         self.readApps = readApps ?? { DesktopModel.desktopApps() }
         self.now = now
@@ -69,6 +72,11 @@ final class DesktopModel: ObservableObject {
             }
         }
         selectedID = policy.rules.first(where: { $0.id == Policy.exampleID })?.id ?? policy.rules.first?.id
+        weChatGuard.refresh = { [weak self] in self?.refresh() }
+        weChatGuard.log = { [weak self] event in
+            guard let self else { return }
+            self.journal.append(event, at: self.now())
+        }
         if readApps == nil { watchDesktop() }
         refresh()
     }
@@ -82,6 +90,8 @@ final class DesktopModel: ObservableObject {
         }
         let updates: [Notification.Name] = [
             NSWorkspace.didActivateApplicationNotification,
+            NSWorkspace.didLaunchApplicationNotification,
+            NSWorkspace.didTerminateApplicationNotification,
             NSWorkspace.didDeactivateApplicationNotification,
             NSWorkspace.didWakeNotification,
             NSWorkspace.willSleepNotification,
@@ -110,7 +120,8 @@ final class DesktopModel: ObservableObject {
             guard !app.isTerminated else { return nil }
             return AppInfo(bundleID: app.bundleIdentifier, name: app.localizedName,
                            executable: app.executableURL?.lastPathComponent,
-                           isActive: app.processIdentifier == active)
+                           isActive: app.processIdentifier == active, processID: app.processIdentifier,
+                           launchDate: app.launchDate)
         }
     }
 
@@ -129,6 +140,7 @@ final class DesktopModel: ObservableObject {
         checkDeadline(at: date)
         checkReviewAge(at: date)
         let infos = readApps()
+        weChatGuard.update(infos, policy: damagedPreferences ? emptyGuardPolicy : policy, now: date)
         let options = Set(infos.compactMap(\.bundleID).filter(Policy.validID)).sorted()
         if options != choices { choices = options }
         let current = Snapshot(infos, policy: policy)
@@ -155,6 +167,12 @@ final class DesktopModel: ObservableObject {
             login = status
             if status == .requiresApproval { journal.append(.approvalNeeded, at: date) }
         }
+    }
+
+    private var emptyGuardPolicy: Policy {
+        var empty = Policy()
+        empty.remove(Policy.exampleID)
+        return empty
     }
 
     func setMaskNames(_ enabled: Bool) {

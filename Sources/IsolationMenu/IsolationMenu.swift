@@ -54,6 +54,7 @@ final class MenuController: NSObject {
     let panel = NSPopover()
     private(set) var managerWindow: NSWindow?
     private(set) var pageToolbar: PageToolbar?
+    private(set) var alerts: GuardAlerts?
     private var subscription: AnyCancellable?
     private var displayedItem: (state: MenuStatus, text: Bool)?
 
@@ -61,6 +62,7 @@ final class MenuController: NSObject {
         self.model = model
         self.item = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
         super.init()
+        alerts = GuardAlerts(model: model) { [weak self] in self?.show(.preferences) }
         if let button = item.button {
             button.target = self
             button.action = #selector(clicked(_:))
@@ -93,7 +95,7 @@ final class MenuController: NSObject {
         let state = model.status
         if displayedItem?.state == state, displayedItem?.text == model.showStatusText { return }
         displayedItem = (state, model.showStatusText)
-        let description = String(localized: "应用隔离助手，\(state.headline)。仅监测，无法强制隔离。")
+        let description = String(localized: "应用状态，\(state.headline)。仅监测，无法强制隔离。")
         let icon = NSImage(systemSymbolName: state.symbol, accessibilityDescription: nil)
         icon?.isTemplate = true
         button.image = icon
@@ -150,7 +152,7 @@ final class MenuController: NSObject {
             let hosting = NSHostingController(rootView: ManagerView(model: model).modifier(AIMAppearance(model: model)))
             window = NSWindow(contentViewController: hosting)
             window.styleMask = [.titled, .closable, .resizable]
-            window.title = String(localized: "应用隔离助手")
+            window.title = String(localized: "Skydive 微信守护")
             pageToolbar = PageToolbar(window: window, model: model)
             window.isReleasedWhenClosed = false
             window.isRestorable = false
@@ -168,11 +170,11 @@ final class MenuController: NSObject {
     /// actions let text fields and sheets handle Command shortcuts locally.
     func applicationMenu() -> NSMenu {
         let root = NSMenu()
-        let application = NSMenu(title: String(localized: "应用隔离助手"))
+        let application = NSMenu(title: String(localized: "Skydive 微信守护"))
         root.addItem(withTitle: application.title, action: nil, keyEquivalent: "").submenu = application
         application.addItem(withTitle: String(localized: "偏好设置…"), action: #selector(options), keyEquivalent: ",").target = self
         application.addItem(withTitle: String(localized: "关闭窗口"), action: #selector(NSWindow.performClose(_:)), keyEquivalent: "w")
-        application.addItem(withTitle: String(localized: "退出应用隔离助手"), action: #selector(quit), keyEquivalent: "q").target = self
+        application.addItem(withTitle: String(localized: "退出守护工具"), action: #selector(quit), keyEquivalent: "q").target = self
         let edit = NSMenu(title: String(localized: "编辑"))
         root.addItem(withTitle: edit.title, action: nil, keyEquivalent: "").submenu = edit
         edit.addItem(withTitle: String(localized: "撤销"), action: NSSelectorFromString("undo:"), keyEquivalent: "z")
@@ -213,7 +215,7 @@ final class MenuController: NSObject {
         add(model.maskNames ? String(localized: "显示面板名称") : String(localized: "遮挡面板名称"), #selector(toggleMask))
         add(model.showStatusText ? String(localized: "菜单栏只显示图标") : String(localized: "菜单栏显示简短状态"), #selector(toggleText))
         menu.addItem(.separator())
-        add(String(localized: "退出应用隔离助手"), #selector(quit))
+        add(String(localized: "退出守护工具"), #selector(quit))
         return menu
     }
 
@@ -236,6 +238,8 @@ final class MenuController: NSObject {
     @objc private func quit() { NSApp.terminate(nil) }
 
     func stop() {
+        alerts?.stop()
+        alerts = nil
         subscription?.cancel()
         panel.close()
         managerWindow?.close()
